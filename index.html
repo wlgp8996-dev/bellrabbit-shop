@@ -243,6 +243,17 @@
 .ord-btn:disabled { opacity:0.45; cursor:not-allowed; }
 .edit-item-row { display:flex; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid #eef2ee; font-size:12.5px; gap:8px; }
 
+
+/* === Added: idle warning banner & unverified stock pill === */
+.idle-warn {
+  position:fixed; left:50%; bottom:78px; transform:translateX(-50%);
+  background:#3b2d26; color:#fffdf8; padding:10px 16px; border-radius:999px;
+  font-size:12.5px; font-weight:700; box-shadow:0 8px 24px rgba(0,0,0,0.22);
+  z-index:9999; display:none; white-space:nowrap; border:1.5px solid #f4b6c2;
+}
+.idle-warn.show { display:block; }
+.stock-pill.pending { color:#66706a; border-color:#cfd6d0; background:#f2f4f2; }
+
 </style>
 </head>
 <body>
@@ -478,6 +489,7 @@
   </div>
 </div>
 
+<div class="idle-warn" id="idleWarn"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -529,6 +541,10 @@ let currentOrderNo = "";
 let currentMember = null;
 let authTab = "login";
 let idleTimer = null;
+let idleWarnTimer = null;
+let idleCountTimer = null;
+let ownerMode = false;
+let sheetSynced = false;
 
 function fmt(n) { return Number(n || 0).toLocaleString("ko-KR") + "원"; }
 function toast(msg) {
@@ -539,11 +555,40 @@ function toast(msg) {
 function normYt(v) { return String(v || "").trim().replace(/^@+/, "").toLowerCase(); }
 function closeModal(id) { document.getElementById(id).classList.remove("open"); }
 
+function hasUnsavedCustomerState() {
+  const fields = ["depositorName","shipName","shipPhone","shipAddr","cashNum"];
+  const hasField = fields.some(id => (document.getElementById(id)?.value || "").trim().length > 0);
+  const yt = (document.getElementById("ytHandle")?.value || "").trim();
+  const hasYt = yt.length > 0 && yt !== "@";
+  return Object.keys(cart).length > 0 || !!document.querySelector(".modal-bg.open") || hasField || hasYt;
+}
+function hideIdleWarn() {
+  clearInterval(idleCountTimer);
+  const w = document.getElementById("idleWarn");
+  if (w) w.classList.remove("show");
+}
 function resetIdleTimer() {
+  clearTimeout(idleWarnTimer);
   clearTimeout(idleTimer);
+  hideIdleWarn();
+  idleWarnTimer = setTimeout(() => {
+    if (!hasUnsavedCustomerState()) return;
+    let left = 15;
+    const w = document.getElementById("idleWarn");
+    if (w) {
+      w.textContent = `${left}초 후 처음 화면으로 돌아갑니다 (화면 터치 시 취소)`;
+      w.classList.add("show");
+    }
+    idleCountTimer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) { hideIdleWarn(); return; }
+      if (w) w.textContent = `${left}초 후 처음 화면으로 돌아갑니다 (화면 터치 시 취소)`;
+    }, 1000);
+  }, 75000);
   idleTimer = setTimeout(() => {
-    if (Object.keys(cart).length || document.querySelector(".modal-bg.open")) {
-      resetCustomer("장시간 조작이 없어 화면이 초기화됐어요.");
+    hideIdleWarn();
+    if (hasUnsavedCustomerState()) {
+      resetCustomer("장시간 조작이 없어 개인정보와 장바구니를 초기화했어요.");
     }
   }, 90000);
 }
@@ -575,24 +620,34 @@ function renderStamps() {
   }
 }
 
+function getVisibleProducts() {
+  return ownerMode ? PRODUCTS : PRODUCTS.filter(p => !p.ownerOnly);
+}
+
 function renderCats() {
-  document.getElementById("cats").innerHTML = CATS.map(c =>
+  const visible = getVisibleProducts();
+  const visibleCats = CATS.filter(c => c === "전체" || visible.some(p => p.cat === c));
+  if (!visibleCats.includes(activeCat)) activeCat = "전체";
+  document.getElementById("cats").innerHTML = visibleCats.map(c =>
     `<button type="button" class="cat-btn ${c===activeCat?'active':''}" onclick="activeCat='${c}';renderCats();renderGrid();">${c}</button>`
   ).join("");
 }
 
 function renderGrid() {
-  const visible = PRODUCTS.filter(p => !p.ownerOnly);
+  const visible = getVisibleProducts();
   const list = activeCat === "전체" ? visible : visible.filter(p => p.cat === activeCat);
   document.getElementById("grid").innerHTML = list.map(p => {
     const qty = cart[p.id] || 0;
-    const out = Number(p.stock) <= 0;
-    const low = !out && Number(p.stock) <= 3;
+    const out = sheetSynced && Number(p.stock) <= 0;
+    const low = sheetSynced && !out && Number(p.stock) <= 3;
+    const stockBadge = !sheetSynced
+      ? `<span class="stock-pill pending">재고 확인 중</span>`
+      : `<span class="stock-pill ${out?'out':(low?'low':'')}">${out ? '품절' : `남은 ${p.stock}개`}</span>`;
     const img = EMBEDDED_IMGS[p.id] || "";
     const thumb = img ? `<img src="${img}" alt="${p.name}" />` : `<span>${p.emoji || '🎁'}</span>`;
     return `
       <div class="prod-card ${qty>0?'selected':''} ${out?'soldout':''}" onclick="addItem('${p.id}')">
-        <span class="stock-pill ${out?'out':(low?'low':'')}">${out ? '매진' : `남은 ${p.stock}개`}</span>
+        ${stockBadge}
         ${qty>0 ? `<div class="prod-qty-wrap" onclick="event.stopPropagation();"><button type="button" class="prod-qty-minus" aria-label="1개 빼기" onclick="changeQty('${p.id}',-1)">−</button><div class="prod-qty-badge">${qty}</div></div>` : ""}
         <div class="prod-thumb">${thumb}</div>
         ${p.hasDeal ? `<span class="prod-tag">묶음 할인</span>` : ""}
@@ -610,10 +665,10 @@ function renderGrid() {
 
 function addItem(id) {
   const p = PRODUCTS.find(x => x.id === id);
-  if (!p || p.ownerOnly) return;
-  if (Number(p.stock) <= 0) { toast("품절(매진)된 상품이에요!"); return; }
+  if (!p || (p.ownerOnly && !ownerMode)) return;
+  if (sheetSynced && Number(p.stock) <= 0) { toast("품절된 상품이에요!"); return; }
   const next = (cart[id] || 0) + 1;
-  if (next > Number(p.stock)) { toast(`남은 재고가 ${p.stock}개뿐이에요!`); return; }
+  if (sheetSynced && next > Number(p.stock)) { toast(`남은 재고가 ${p.stock}개뿐이에요!`); return; }
   cart[id] = next;
   renderGrid(); renderCart();
 }
@@ -621,7 +676,7 @@ function changeQty(id, delta) {
   const p = PRODUCTS.find(x => x.id === id);
   const next = (cart[id] || 0) + delta;
   if (next <= 0) delete cart[id];
-  else if (p && next > Number(p.stock)) { toast(`남은 재고가 ${p.stock}개뿐이에요!`); return; }
+  else if (sheetSynced && p && next > Number(p.stock)) { toast(`남은 재고가 ${p.stock}개뿐이에요!`); return; }
   else cart[id] = next;
   renderGrid(); renderCart();
 }
@@ -896,15 +951,18 @@ async function loadLiveCatalog() {
     const res = await fetch(API_URL + "?action=catalog").then(r => r.json());
     if (res.ok && res.products) {
       PRODUCTS = res.products;
+      sheetSynced = true;
       if (res.settings) {
         SETTINGS = { ...SETTINGS, ...res.settings };
         document.getElementById("footerHours").textContent = `주안역지하도상가 162호 · 벨래빗상점 (${SETTINGS.hours_notice})`;
       }
       document.getElementById("syncStatus").textContent = "● 실시간 구글 시트 연동됨";
-      renderGrid(); renderCart();
+      renderCats(); renderGrid(); renderCart();
     }
   } catch (e) {
-    document.getElementById("syncStatus").textContent = "오프라인 기본 목록 표시 중";
+    sheetSynced = false;
+    document.getElementById("syncStatus").textContent = "재고 확인 불가 (시트 연결 안 됨)";
+    renderCats(); renderGrid();
   }
 }
 
