@@ -254,6 +254,15 @@
 .idle-warn.show { display:block; }
 .stock-pill.pending { color:#66706a; border-color:#cfd6d0; background:#f2f4f2; }
 
+
+/* === Added: layout polish (bottom padding, hide bar in modals, wrap cats) === */
+.cats { display:flex; flex-wrap:wrap !important; overflow-x:visible !important; gap:6px !important; }
+.cat-btn { flex:0 0 auto; }
+.wrap { padding-bottom:124px !important; }
+#grid { padding-bottom:28px; }
+body:has(.modal-bg.open) #mobileBar,
+body.modal-open #mobileBar { display:none !important; }
+
 </style>
 </head>
 <body>
@@ -301,7 +310,7 @@
 
   <div class="footer-bar">
     <span id="footerHours">주안역지하도상가 162호 · 벨래빗상점 (일요일 무인 운영 · 1·3주 화요일 휴무)</span>
-    <span id="syncStatus">로컬 준비 모드</span>
+    <span id="syncStatus">재고 불러오는 중...</span>
   </div>
 </div>
 
@@ -419,7 +428,7 @@
 
     <div style="display:flex; align-items:center; justify-content:space-between; margin:6px 0 10px; font-size:12px; color:#5f7a64;">
       <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700;">
-        <input type="checkbox" id="rememberCustomerChk" checked style="width:16px; height:16px;" />
+        <input type="checkbox" id="rememberCustomerChk" style="width:16px; height:16px;" />
         다음에도 이 정보 바로 쓰기 (내 폰 전용)
       </label>
       <button type="button" onclick="clearSavedCustomer()" style="border:0; background:none; color:#c84b61; font-size:11.5px; font-weight:700; cursor:pointer; text-decoration:underline;">저장 지우기</button>
@@ -653,14 +662,14 @@ function renderGrid() {
     const out = sheetSynced && Number(p.stock) <= 0;
     const low = sheetSynced && !out && Number(p.stock) <= 3;
     const stockBadge = !sheetSynced
-      ? `<span class="stock-pill pending">재고 확인 중</span>`
+      ? `<span class="stock-pill pending">재고 불러오는 중</span>`
       : `<span class="stock-pill ${out?'out':(low?'low':'')}">${out ? '품절' : `남은 ${p.stock}개`}</span>`;
     const img = EMBEDDED_IMGS[p.id] || "";
     const thumb = img ? `<img src="${img}" alt="${p.name}" />` : `<span>${p.emoji || '🎁'}</span>`;
     return `
       <div class="prod-card ${qty>0?'selected':''} ${out?'soldout':''}" onclick="addItem('${p.id}')">
         ${stockBadge}
-        ${qty>0 ? `<div class="prod-qty-wrap" onclick="event.stopPropagation();"><button type="button" class="prod-qty-minus" aria-label="1개 빼기" onclick="changeQty('${p.id}',-1)">−</button><div class="prod-qty-badge">${qty}</div></div>` : ""}
+        ${qty>0 ? `<div class="prod-qty-badge">${qty}</div>` : ""}
         <div class="prod-thumb">${thumb}</div>
         ${p.hasDeal ? `<span class="prod-tag">묶음 할인</span>` : ""}
         <div class="prod-name">${p.name}</div>
@@ -971,7 +980,7 @@ function resetCustomer(msg) {
 
 async function loadLiveCatalog() {
   if (!API_URL) {
-    document.getElementById("syncStatus").textContent = "시트 연동 대기 중 (URL 연결 시 실시간 반영)";
+    document.getElementById("syncStatus").textContent = "재고 불러오는 중...";
     return;
   }
   try {
@@ -1450,6 +1459,19 @@ function restoreLastPhone() {
     if (el && ph && !el.value) el.value = ph;
   } catch (e) {}
 }
+
+
+(function(){
+  const sync = () => {
+    const anyOpen = !!document.querySelector(".modal-bg.open");
+    document.body.classList.toggle("modal-open", anyOpen);
+    const bar = document.getElementById("mobileBar");
+    if (bar) bar.style.visibility = anyOpen ? "hidden" : "visible";
+  };
+  const mo = new MutationObserver(sync);
+  document.querySelectorAll(".modal-bg").forEach(m => mo.observe(m, { attributes:true, attributeFilter:["class"] }));
+  sync();
+})();
 
 </script>
 </body>
