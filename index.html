@@ -426,13 +426,17 @@ body.modal-open #mobileBar { display:none !important; }
     </div>
 
     <div class="bank-box">
-      <div class="bank-label">이체하실 계좌</div>
-      <div class="bank-row">
-        <div class="bank-num" id="bankDisplay">카카오뱅크 3333-34-8161905</div>
-        <button type="button" class="bank-copy-btn" onclick="copyBankAccount()">계좌 복사</button>
+      <div class="bank-row" style="align-items:center; gap:10px;">
+        <div style="flex:1; min-width:0;">
+          <div class="bank-label">이체하실 계좌</div>
+          <div class="bank-num" id="bankDisplay">카카오뱅크 3333-34-8161905</div>
+          <div class="hint" id="bankHolder" style="margin-top:4px;">예금주: 벨래빗상점 홍지혜</div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px; flex-shrink:0; width:96px;">
+          <button type="button" class="bank-copy-btn" style="width:100%; padding:8px 10px;" onclick="copyBankAccount()">계좌 복사</button>
+          <button type="button" class="deposit-confirm-btn" style="width:100%; margin-top:0; padding:8px 8px; font-size:12.5px;" id="depositConfirmBtn" onclick="toggleDepositConfirm()">입금 완료</button>
+        </div>
       </div>
-      <div class="hint" id="bankHolder">예금주: 벨래빗상점 홍지혜</div>
-      <button type="button" class="deposit-confirm-btn" id="depositConfirmBtn" onclick="toggleDepositConfirm()">입금 완료</button>
     </div>
 
     <div class="order-code-box">
