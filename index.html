@@ -201,6 +201,24 @@
     white-space: nowrap;
   }
   .toast.show { opacity: 1; }
+
+/* === Added: inline card stepper, cart delete/thumb, receipt image save === */
+.prod-stepper { display:flex; align-items:center; justify-content:space-between; margin-top:8px; background:#fff; border:1.5px solid #8aa78f; border-radius:999px; padding:2px; gap:2px; }
+.prod-step-btn { width:30px; height:30px; border:0; border-radius:50%; background:#eef4ed; color:#3d5342; font-size:17px; font-weight:800; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
+.prod-step-btn.plus { background:#f4b6c2; color:#4d2f35; }
+.prod-step-btn:active { transform:scale(0.92); }
+.prod-step-num { font-size:13px; font-weight:800; color:#4d3b32; min-width:22px; text-align:center; }
+.cart-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.cart-row-left { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
+.cart-thumb { width:40px; height:40px; border-radius:10px; object-fit:cover; background:#f5efe6; flex:0 0 40px; display:flex; align-items:center; justify-content:center; font-size:20px; border:1px solid #e6dccf; overflow:hidden; }
+.cart-thumb img { width:100%; height:100%; object-fit:cover; }
+.cart-del-btn { width:26px; height:26px; border:0; border-radius:50%; background:#fdecee; color:#c84b61; font-size:15px; font-weight:800; cursor:pointer; flex:0 0 26px; display:flex; align-items:center; justify-content:center; padding:0; margin-left:2px; }
+.cart-del-btn:active { transform:scale(0.92); }
+.rc-img-wrap { margin:10px 0 6px; text-align:center; }
+.rc-img-wrap img { width:100%; max-width:340px; border-radius:14px; border:1.5px solid #d5e0d6; box-shadow:0 6px 18px rgba(77,59,50,0.10); display:block; margin:0 auto; }
+.rc-img-tip { font-size:11.5px; color:#6d7d70; margin:6px 0 0; }
+.rc-btn-row { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+
 </style>
 </head>
 <body>
@@ -260,7 +278,7 @@
 <div class="modal-bg" id="cartModal">
   <div class="modal">
     <div class="modal-head">
-      <h2 class="modal-title">담은 물건</h2>
+      <h2 class="modal-title">장바구니</h2>
       <button class="modal-close" type="button" onclick="closeModal('cartModal')">×</button>
     </div>
     <div class="cart-list" id="cartListMob" style="max-height:46vh"></div>
@@ -376,8 +394,15 @@
       <h2 class="modal-title">주문 완료!</h2>
       <button class="modal-close" type="button" onclick="resetCustomer('다음 손님 준비 완료!')">×</button>
     </div>
+    <div class="rc-img-wrap" id="receiptImgWrap" style="display:none;">
+      <img id="receiptImgPreview" alt="벨래빗상점 영수증 이미지" />
+      <p class="rc-img-tip">아이폰은 이미지를 꾹 눌러서 <b>사진에 저장</b>도 가능해요!</p>
+    </div>
     <div class="receipt-paper" id="receiptPaper"></div>
-    <button class="btn-main" type="button" onclick="resetCustomer('다음 손님 준비 완료!')">처음 화면으로 돌아가기</button>
+    <div class="rc-btn-row">
+      <button class="btn-main btn-pink" id="saveReceiptBtn" type="button" onclick="saveReceiptImage()">영수증 이미지 저장</button>
+      <button class="btn-sub" type="button" onclick="resetCustomer('다음 손님 준비 완료!')">처음 화면으로 돌아가기</button>
+    </div>
   </div>
 </div>
 
@@ -501,6 +526,12 @@ function renderGrid() {
         ${p.hasDeal ? `<span class="prod-tag">묶음 할인</span>` : ""}
         <div class="prod-name">${p.name}</div>
         <div class="prod-price">${fmt(p.price)}</div>
+        ${qty>0 ? `
+          <div class="prod-stepper" onclick="event.stopPropagation();">
+            <button type="button" class="prod-step-btn" aria-label="개수 줄이기" onclick="changeQty('${p.id}',-1)">−</button>
+            <span class="prod-step-num">${qty}개</span>
+            <button type="button" class="prod-step-btn plus" aria-label="개수 늘리기" onclick="changeQty('${p.id}',1)">+</button>
+          </div>` : ""}
       </div>`;
   }).join("");
 }
@@ -521,6 +552,12 @@ function changeQty(id, delta) {
   else if (p && next > Number(p.stock)) { toast(`남은 재고가 ${p.stock}개뿐이에요!`); return; }
   else cart[id] = next;
   renderGrid(); renderCart();
+}
+function removeItem(id) {
+  if (!cart[id]) return;
+  delete cart[id];
+  renderGrid(); renderCart();
+  toast("상품을 장바구니에서 뺐어요!");
 }
 function clearCart() { cart = {}; renderGrid(); renderCart(); }
 
@@ -576,15 +613,27 @@ function sumHtml(t) {
 function renderCart() {
   const t = calcTotals("");
   const count = t.items.reduce((s, it) => s + it.qty, 0);
-  const rows = t.items.length ? t.items.map(it => `
+  const rows = t.items.length ? t.items.map(it => {
+    const prod = PRODUCTS.find(x => x.id === it.id) || {};
+    const img = EMBEDDED_IMGS[it.id] || "";
+    const thumb = img ? `<img src="${img}" alt="" />` : `${prod.emoji || "🎁"}`;
+    return `
     <div class="cart-row">
-      <div><div class="cart-row-name">${it.name}</div><div class="cart-row-sub">${fmt(it.price)} × ${it.qty} = ${fmt(it.sub)}</div></div>
-      <div class="qty-ctrl">
-        <button type="button" class="qty-btn" onclick="changeQty('${it.id}',-1)">−</button>
-        <span class="qty-num">${it.qty}</span>
-        <button type="button" class="qty-btn" onclick="changeQty('${it.id}',1)">+</button>
+      <div class="cart-row-left">
+        <div class="cart-thumb">${thumb}</div>
+        <div style="min-width:0;">
+          <div class="cart-row-name">${it.name}</div>
+          <div class="cart-row-sub">${fmt(it.price)} × ${it.qty} = <b>${fmt(it.sub)}</b></div>
+        </div>
       </div>
-    </div>`).join("") : `<div class="cart-empty">상품을 눌러 담아 주세요!</div>`;
+      <div class="qty-ctrl">
+        <button type="button" class="qty-btn" aria-label="개수 줄이기" onclick="changeQty('${it.id}',-1)">−</button>
+        <span class="qty-num">${it.qty}</span>
+        <button type="button" class="qty-btn" aria-label="개수 늘리기" onclick="changeQty('${it.id}',1)">+</button>
+        <button type="button" class="cart-del-btn" aria-label="상품 삭제" onclick="removeItem('${it.id}')">×</button>
+      </div>
+    </div>`;
+  }).join("") : `<div class="cart-empty">상품을 눌러 담아 주세요!</div>`;
   document.getElementById("cartCountSide").textContent = count;
   document.getElementById("cartListSide").innerHTML = rows;
   document.getElementById("cartSumSide").innerHTML = sumHtml(t);
@@ -701,6 +750,20 @@ async function completeOrder() {
   }
 
   btn.disabled = false; btn.textContent = "이체 완료 · 영수증 보기";
+  
+  // Build PNG receipt preview
+  LAST_RECEIPT_ORDER_NO = orderNo;
+  try {
+    LAST_RECEIPT_DATA_URL = buildReceiptImage({
+      orderNo, fulfillment, nowText, depositor, cashType,
+      items: t.items, rawTotal: t.rawTotal, bundleDisc: t.bundleDisc,
+      ytDisc: t.ytDisc, deliveryFee: t.deliveryFee, finalTotal: t.finalTotal,
+      bankNumber: (typeof SETTINGS !== "undefined" && SETTINGS.bank_number) || "카카오뱅크 3333-34-8161905",
+      bankHolder: (typeof SETTINGS !== "undefined" && SETTINGS.bank_holder) || "예금주: 벨래빗상점 홍지혜"
+    });
+    document.getElementById("receiptImgPreview").src = LAST_RECEIPT_DATA_URL;
+    document.getElementById("receiptImgWrap").style.display = "block";
+  } catch (e) { console.warn(e); }
   document.getElementById("receiptPaper").innerHTML = `
     <div class="rc-center"><div class="rc-brand">🐰 벨래빗상점</div><div>주안역지하도상가 162호</div><div>사업자번호: 379-**-***64</div></div>
     <hr class="rc-hr" />
@@ -764,6 +827,185 @@ async function loadLiveCatalog() {
 }
 
 renderStamps(); renderCats(); renderGrid(); renderCart(); loadLiveCatalog();
+
+let LAST_RECEIPT_DATA_URL = "";
+let LAST_RECEIPT_ORDER_NO = "receipt";
+
+function wrapCanvasText(ctx, text, maxW) {
+  const words = String(text || "").split(" ");
+  const lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? line + " " + w : w;
+    if (ctx.measureText(test).width > maxW && line) {
+      lines.push(line); line = w;
+    } else line = test;
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [""];
+}
+
+function buildReceiptImage(info) {
+  const scale = 2;
+  const W = 380;
+  const pad = 26;
+  const inner = W - pad * 2;
+  const tmp = document.createElement("canvas");
+  const tctx = tmp.getContext("2d");
+
+  const fontName = "'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+  tctx.font = "13px " + fontName;
+
+  const itemLines = info.items.map(it => ({
+    left: `${it.name} ×${it.qty}`,
+    right: fmt(it.sub)
+  }));
+
+  let H = 225; // header + meta
+  H += itemLines.length * 26 + 24; // items
+  H += 56; // subtotal + bundle + yt + delivery
+  if (info.bundleDisc > 0) H += 22;
+  if (info.ytDisc > 0) H += 22;
+  if (info.deliveryFee > 0) H += 22;
+  H += 72; // bank info
+  H += 98; // promo footer
+  if (info.cashType && info.cashType !== "미신청") H += 22;
+
+  const c = document.createElement("canvas");
+  c.width = W * scale;
+  c.height = H * scale;
+  const ctx = c.getContext("2d");
+  ctx.scale(scale, scale);
+
+  // Outer sage background
+  ctx.fillStyle = "#eef4ed";
+  ctx.fillRect(0, 0, W, H);
+
+  // Cream receipt paper card
+  const rx = 14, ry = 14, rw = W - 28, rh = H - 28;
+  ctx.fillStyle = "#fffdf8";
+  ctx.beginPath();
+  ctx.roundRect(rx, ry, rw, rh, 18);
+  ctx.fill();
+  ctx.strokeStyle = "#8aa78f";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  let y = 46;
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#4d3b32";
+  ctx.font = "bold 20px " + fontName;
+  ctx.fillText("벨래빗상점", W / 2, y);
+  y += 20;
+  ctx.font = "12px " + fontName;
+  ctx.fillStyle = "#6d7d70";
+  ctx.fillText("주안역지하도상가 162호", W / 2, y);
+  y += 16;
+  ctx.fillText("사업자번호: 379-**-***64", W / 2, y);
+
+  const dashLine = (yy) => {
+    ctx.save();
+    ctx.strokeStyle = "#c9d4ca";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pad, yy);
+    ctx.lineTo(W - pad, yy);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const row = (left, right, bold, color) => {
+    ctx.font = (bold ? "bold 14px " : "12.5px ") + fontName;
+    ctx.fillStyle = color || "#4d3b32";
+    ctx.textAlign = "left";
+    ctx.fillText(left, pad, y);
+    ctx.textAlign = "right";
+    ctx.fillText(right, W - pad, y);
+    y += bold ? 24 : 20;
+  };
+
+  y += 14; dashLine(y); y += 20;
+  row("주문번호", info.orderNo, false);
+  row("수령방식", info.fulfillment, false);
+  row("일시", info.nowText, false);
+  row("입금자명", info.depositor, false);
+  if (info.cashType && info.cashType !== "미신청") {
+    row("현금영수증", info.cashType + " (확인 후 발급)", false, "#5f7a64");
+  }
+
+  y += 4; dashLine(y); y += 22;
+  for (const it of itemLines) {
+    ctx.font = "12.5px " + fontName;
+    ctx.fillStyle = "#4d3b32";
+    ctx.textAlign = "left";
+    const nm = it.left.length > 18 ? it.left.slice(0, 17) + "…" : it.left;
+    ctx.fillText(nm, pad, y);
+    ctx.textAlign = "right";
+    ctx.fillText(it.right, W - pad, y);
+    y += 24;
+  }
+
+  y += 4; dashLine(y); y += 22;
+  row("상품 합계", fmt(info.rawTotal), false);
+  if (info.bundleDisc > 0) row("묶음 할인", "-" + fmt(info.bundleDisc), false, "#c84b61");
+  if (info.ytDisc > 0) row("유튜브 구독 할인", "-" + fmt(info.ytDisc), false, "#c84b61");
+  if (info.deliveryFee > 0) row("택배 배송비", "+" + fmt(info.deliveryFee), false, "#5f7a64");
+  y += 4;
+  row("최종 결제금액", fmt(info.finalTotal), true, "#2f4434");
+
+  y += 6;
+  ctx.fillStyle = "#f4f8f3";
+  ctx.beginPath();
+  ctx.roundRect(pad - 6, y, inner + 12, 48, 10);
+  ctx.fill();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#4d3b32";
+  ctx.font = "bold 12.5px " + fontName;
+  ctx.fillText(info.bankNumber || "카카오뱅크 3333-34-8161905", W / 2, y + 20);
+  ctx.font = "11.5px " + fontName;
+  ctx.fillStyle = "#6d7d70";
+  ctx.fillText(info.bankHolder || "예금주: 벨래빗상점 홍지혜", W / 2, y + 37);
+  y += 66;
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#d97a90";
+  ctx.font = "bold 12px " + fontName;
+  ctx.fillText("벨래빗상점에 찾아주셔서 진심으로 감사합니다!", W / 2, y);
+  y += 18;
+  ctx.fillStyle = "#6d7d70";
+  ctx.font = "11px " + fontName;
+  ctx.fillText("유튜브 구독시 1,000원 할인! (3,000원 이상 · 1아이디 1회)", W / 2, y);
+  y += 16;
+  ctx.fillText("인스타 팔로우 리뷰, 네이버 영수증 리뷰시 종이방향제 서비스!", W / 2, y);
+  y += 16;
+  ctx.fillText("(모든 이벤트는 소진시 종료됩니다.)", W / 2, y);
+
+  return c.toDataURL("image/png");
+}
+
+async function saveReceiptImage() {
+  if (!LAST_RECEIPT_DATA_URL) { toast("영수증 이미지를 먼저 만들어 주세요!"); return; }
+  const fname = `벨래빗상점_영수증_${LAST_RECEIPT_ORDER_NO}.png`;
+  try {
+    const res = await fetch(LAST_RECEIPT_DATA_URL);
+    const blob = await res.blob();
+    const file = new File([blob], fname, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: "벨래빗상점 영수증" });
+      toast("영수증 이미지가 공유/저장됐어요!");
+      return;
+    }
+  } catch (e) {}
+  const a = document.createElement("a");
+  a.href = LAST_RECEIPT_DATA_URL;
+  a.download = fname;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast("영수증 이미지를 저장했어요! (안 열리면 이미지를 꾹 눌러 저장!)");
+}
+
 </script>
 </body>
 </html>
