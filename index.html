@@ -343,18 +343,18 @@
     </div>
     <div class="field">
       <label for="authPhone">아이디 (휴대폰 번호)</label>
-      <input id="authPhone" type="tel" placeholder="01012345678" autocomplete="off" />
+      <input id="authPhone" name="username" type="tel" autocomplete="username" placeholder="01012345678" autocomplete="off" />
     </div>
     <div class="field">
       <label for="authPin">비밀번호 (숫자 6자리)</label>
-      <input id="authPin" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off" />
+      <input id="authPin" name="password" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="current-password" />
     </div>
     <div class="field" id="authPin2Wrap" style="display:none;">
       <label for="authPin2">비밀번호 확인 (한 번 더 입력)</label>
-      <input id="authPin2" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off" />
+      <input id="authPin2" name="new-password" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="new-password" />
       <div class="hint">가입할 때만 실수 방지용으로 두 번 입력해요.</div>
     </div>
-    <div class="hint" style="margin:-4px 0 10px;">비밀번호는 서버에서 SHA-256으로 암호화(해시)해 비교해요.</div>
+    <div class="hint" style="margin:-4px 0 10px;">비밀번호는 서버에서 SHA-256으로 암호화하며, 내 폰에서는 Face ID·지문(자동완성)으로 안전하게 저장할 수 있어요!</div>
     <button type="button" class="btn-main btn-pink" id="authSubmitBtn" onclick="submitAuth()">로그인하기</button>
     <button type="button" class="btn-sub" id="logoutBtn" style="display:none; margin-top:8px;" onclick="logoutMember()">로그아웃</button>
   </div>
