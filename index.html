@@ -451,7 +451,11 @@
       <button class="modal-close" type="button" onclick="closeModal('ordersModal')">×</button>
     </div>
     <p class="hint" style="margin:-4px 0 10px;">이 휴대폰에서 주문한 내역을 바로 보고, <b>취소 · 수량/배송지 변경 · 영수증 재저장</b>할 수 있어요.</p>
-    <div id="ordersList" style="max-height:56vh; overflow-y:auto;"></div>
+    <div id="ordersList" style="max-height:46vh; overflow-y:auto;"></div>
+    <div id="cloudOrdersWrap" style="margin-top:10px; display:none;">
+      <div class="hint" style="font-weight:800; color:#3d5342; margin-bottom:6px;">내 계정 전체 구매내역 (구글 시트 연동)</div>
+      <div id="cloudOrdersList" style="max-height:26vh; overflow-y:auto;"></div>
+    </div>
     <button class="btn-sub" type="button" style="margin-top:8px;" onclick="closeModal('ordersModal')">닫기</button>
   </div>
 </div>
@@ -538,7 +542,8 @@ let activeCat = "전체";
 let cart = {};
 let fulfillment = "매장";
 let currentOrderNo = "";
-let currentMember = null;
+let currentMember = null; sessionAuth = null;
+let sessionAuth = null;
 let authTab = "login";
 let idleTimer = null;
 let idleWarnTimer = null;
@@ -796,12 +801,12 @@ async function submitAuth() {
     method: "POST", body: JSON.stringify({ action: authTab, phone, pin, name })
   }).then(r => r.json()).catch(() => ({ ok:false, error:"서버 연결 실패" }));
   if (!res.ok) { toast(res.error || "다시 확인해 주세요!"); return; }
-  currentMember = res.member;
+  currentMember = res.member; sessionAuth = { phone, pin };
   document.getElementById("authPin").value = ""; document.getElementById("authPin2").value = "";
   renderStamps(); closeModal("authModal");
   toast(`${currentMember.name}님 환영해요!`);
 }
-function logoutMember() { currentMember = null; renderStamps(); closeModal("authModal"); toast("로그아웃됐어요."); }
+function logoutMember() { currentMember = null; sessionAuth = null; renderStamps(); closeModal("authModal"); toast("로그아웃됐어요."); }
 
 function setFulfillment(mode) {
   fulfillment = mode;
@@ -1179,7 +1184,41 @@ function calcOrderSummary(items, fulfillment, ytDisc) {
 function openOrdersModal() {
   pendingCancelNo = "";
   renderOrdersList();
+  loadCloudOrders();
   document.getElementById("ordersModal").classList.add("open");
+}
+async function loadCloudOrders() {
+  const wrap = document.getElementById("cloudOrdersWrap");
+  const el = document.getElementById("cloudOrdersList");
+  if (!wrap || !el) return;
+  if (!API_URL || !sessionAuth) { wrap.style.display = "none"; return; }
+  wrap.style.display = "block";
+  el.innerHTML = `<div class="hint">불러오는 중...</div>`;
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "my_orders", phone: sessionAuth.phone, pin: sessionAuth.pin })
+    }).then(r => r.json());
+    if (!res.ok) {
+      el.innerHTML = `<div class="hint">새 버전 배포 후 계정 전체 구매내역이 자동으로 보여요!</div>`;
+      return;
+    }
+    const orders = res.orders || [];
+    if (!orders.length) { el.innerHTML = `<div class="hint">아직 계정에 저장된 구매내역이 없어요.</div>`; return; }
+    el.innerHTML = orders.map(o => `
+      <div class="ord-card" style="padding:10px;">
+        <div class="ord-head">
+          <span class="ord-no">${o.orderNo}</span>
+          <span class="ord-badge">${o.status || "입금 확인 대기"}</span>
+        </div>
+        <div class="ord-meta">${o.time || ""} · ${o.fulfillment || "매장"}</div>
+        <div class="ord-items">${o.itemsText || ""}</div>
+        <div class="ord-total" style="margin-bottom:0;"><span>합계</span><span>${fmt(o.finalTotal)}</span></div>
+      </div>`).join("");
+  } catch (e) {
+    el.innerHTML = `<div class="hint">연결 상태를 확인해 주세요.</div>`;
+  }
 }
 
 function renderOrdersList() {
