@@ -183,7 +183,6 @@
       <button class="chip active" id="fltAll" onclick="setOrderFilter('all')">전체</button>
       <button class="chip" id="fltWait" onclick="setOrderFilter('wait')">확인 대기</button>
       <button class="chip" id="fltPaid" onclick="setOrderFilter('paid')">입금 완료</button>
-      <button class="chip" id="fltCancel" onclick="setOrderFilter('cancel')">취소됨</button>
     </div>
     <div id="ordersList"></div>
   </div>
@@ -217,6 +216,21 @@ function toast(msg) {
   const t = document.getElementById("toast");
   t.textContent = msg; t.style.display = "block";
   clearTimeout(window.__t); window.__t = setTimeout(() => t.style.display = "none", 2600);
+}
+function fmtTime(t) {
+  const s = String(t || "");
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 16);
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return s;
+  const k = new Date(d.getTime() - 9 * 3600 * 1000);
+  const pad = n => String(n).padStart(2, "0");
+  return `${k.getFullYear()}-${pad(k.getMonth()+1)}-${pad(k.getDate())} ${pad(k.getHours())}:${pad(k.getMinutes())}`;
+}
+function fmtPhoneFull(p) {
+  const s = String(p || "").replace(/\D/g, "");
+  if (s.length === 11) return `${s.slice(0,3)}-${s.slice(3,7)}-${s.slice(7)}`;
+  if (s.length === 10 && s.startsWith("10")) return `0${s.slice(0,2)}-${s.slice(2,6)}-${s.slice(6)}`;
+  return s || "-";
 }
 function maskPhone(p) {
   const s = String(p || "").replace(/\D/g, "");
@@ -292,17 +306,16 @@ function switchTab(t) {
 
 function setOrderFilter(f) {
   ordFilter = f;
-  ["All","Wait","Paid","Cancel"].forEach(k => {
+  ["All","Wait","Paid"].forEach(k => {
     document.getElementById("flt"+k).classList.toggle("active", f === k.toLowerCase());
   });
   renderOrders();
 }
 
 function renderOrders() {
-  let list = (DATA.orders || []).slice();
+  let list = (DATA.orders || []).filter(o => o.depositStatus !== "취소됨");
   if (ordFilter === "wait") list = list.filter(o => o.depositStatus === "입금확인대기");
   else if (ordFilter === "paid") list = list.filter(o => o.depositStatus === "입금완료");
-  else if (ordFilter === "cancel") list = list.filter(o => o.depositStatus === "취소됨");
 
   const el = document.getElementById("ordersList");
   if (!list.length) {
@@ -313,7 +326,9 @@ function renderOrders() {
     const isPaid = o.depositStatus === "입금완료";
     const isCancel = o.depositStatus === "취소됨";
     const cls = isPaid ? "paid" : (isCancel ? "cancel" : "wait");
-    const ship = o.fulfillment === "택배" && o.shipAddr ? `<br/>배송: ${o.shipName || ""} ${o.shipPhone || ""} · ${o.shipAddr}` : "";
+    const shipBox = o.fulfillment === "택배"
+      ? `<div style="margin-top:8px; background:#fff9ed; border:1px solid #f0dec0; border-radius:10px; padding:8px 10px; font-size:12px; line-height:1.5; color:#5a411a;"><b>🚚 택배 배송지</b><br/>${o.shipName || "-"} · ${o.shipPhone || "-"}<br/>${o.shipAddr || "주소 미입력"}</div>`
+      : "";
     const cash = o.cashType && o.cashType !== "미신청" ? `<br/>현금영수증: ${o.cashType} ${o.cashNum || ""}` : "";
     return `
       <div class="card">
@@ -321,15 +336,16 @@ function renderOrders() {
           <span class="ord-no">${o.orderNo}</span>
           <span class="badge ${cls}">${o.depositStatus || "입금확인대기"}${o.stampStatus === "적립완료" ? " · 도장적립" : ""}</span>
         </div>
-        <div class="ord-meta">${o.time || ""} · <b>${o.fulfillment || "매장"}</b> · 입금자: <b>${o.depositor || "-"}</b>${ship}${cash}</div>
+        <div class="ord-meta">${fmtTime(o.time)} · <b>${o.fulfillment || "매장"}</b> · 입금자: <b>${o.depositor || "-"}</b>${o.phone ? ` (${fmtPhoneFull(o.phone)})` : ""}${cash}</div>
         <div class="ord-items">${o.itemsText || "-"}</div>
+        ${shipBox}
         <div class="row-between">
           <div class="ord-amt">${fmt(o.finalTotal)}</div>
           ${o.ytHandle ? `<span style="font-size:11.5px; color:#b3516c; font-weight:800;">유튜브 ${o.ytHandle}</span>` : ""}
         </div>
         <div class="btn-row">
-          <button class="btn btn-ok" ${isPaid || isCancel ? "disabled" : ""} onclick="confirmDeposit('${o.orderNo}')">${isPaid ? "✓ 입금 완료됨" : "✓ 입금 완료"}</button>
-          <button class="btn btn-cancel" ${isCancel ? "disabled" : ""} onclick="cancelOrderAdmin('${o.orderNo}')">${isCancel ? "취소됨" : "주문 취소"}</button>
+          <button class="btn btn-ok" ${isPaid ? "disabled" : ""} onclick="confirmDeposit('${o.orderNo}')">${isPaid ? "✓ 입금 완료됨" : "✓ 입금 완료"}</button>
+          <button class="btn btn-cancel" onclick="deleteOrderAdmin('${o.orderNo}')">삭제(취소)</button>
         </div>
       </div>`;
   }).join("");
@@ -344,6 +360,27 @@ async function confirmDeposit(orderNo) {
     const d = await res.json();
     if (!d.ok) { toast(d.error || "처리에 실패했어요."); return; }
     toast(d.addedStamps > 0 ? `✓ 입금 완료! 도장 +${d.addedStamps}개 자동 적립!` : "✓ 입금 완료 처리했어요!");
+    await loadOverview();
+  } catch (e) { toast("네트워크 오류예요."); }
+}
+
+
+async function deleteOrderAdmin(orderNo) {
+  if (!confirm(`주문 ${orderNo}을(를) 목록과 구글 시트에서 바로 삭제할까요? (재고는 자동 복구돼요)`)) return;
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "admin_delete_order", pin: ADMIN_PIN, orderNo })
+    });
+    const d = await res.json();
+    if (!d.ok) {
+      if (d.error === "unknown_action") {
+        toast("구글 시트 Apps Script 최신 Code.gs 재배포 후 삭제 버튼이 켜져요!");
+        return;
+      }
+      toast(d.error || "삭제에 실패했어요."); return;
+    }
+    toast(`주문 ${orderNo} 삭제 · 재고 복구 완료!`);
     await loadOverview();
   } catch (e) { toast("네트워크 오류예요."); }
 }
@@ -434,25 +471,37 @@ async function adjStamp(phone, delta) {
 
 function renderMembers() {
   const list = DATA.members || [];
+  const orders = DATA.orders || [];
   const el = document.getElementById("membersList");
   if (!list.length) {
     el.innerHTML = `<div class="empty">아직 가입한 회원이 없어요!</div>`;
     return;
   }
-  el.innerHTML = list.map(m => `
-    <div class="card">
-      <div class="row-between">
-        <div>
-          <div style="font-size:14.5px; font-weight:900;">${m.name || "회원"} <span style="font-size:11.5px; font-weight:700; color:var(--muted);">(${maskPhone(m.phone)})</span></div>
-          <div style="font-size:12px; color:var(--muted); margin-top:3px;">가입: ${m.joinedAt || "-"} · 유튜브할인: ${m.ytUsed || "N"}</div>
+  el.innerHTML = list.map(m => {
+    const pNorm = String(m.phone || "").replace(/\D/g, "").replace(/^10/, "010");
+    const lastShip = orders.find(o => {
+      const op = String(o.phone || "").replace(/\D/g, "").replace(/^10/, "010");
+      return op === pNorm && o.fulfillment === "택배" && o.shipAddr;
+    });
+    const shipInfo = lastShip
+      ? `<div style="margin-top:8px; background:#fff9ed; border:1px solid #f0dec0; border-radius:10px; padding:7px 9px; font-size:12px; line-height:1.45; color:#5a411a;"><b>🚚 최근 택배정보</b>: ${lastShip.shipName || "-"} · ${lastShip.shipPhone || "-"}<br/>${lastShip.shipAddr}</div>`
+      : `<div style="margin-top:6px; font-size:11.5px; color:#9aa09b;">최근 택배 주문 정보 없음</div>`;
+    return `
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <div style="font-size:14.5px; font-weight:900;">${m.name || "회원"} <span style="font-size:12px; font-weight:700; color:var(--sage-dark);">(${fmtPhoneFull(m.phone)})</span></div>
+            <div style="font-size:12px; color:var(--muted); margin-top:3px;">가입: ${fmtTime(m.joinedAt).slice(0,10) || "-"} · 유튜브할인: ${m.ytUsed || "N"}</div>
+          </div>
+          <div class="stock-ctrl">
+            <button class="btn-mini" onclick="adjStamp('${m.phone}', -1)">−</button>
+            <span class="stock-num" style="color:var(--sage-dark);">🍀${m.stamps || 0}</span>
+            <button class="btn-mini" onclick="adjStamp('${m.phone}', 1)">+</button>
+          </div>
         </div>
-        <div class="stock-ctrl">
-          <button class="btn-mini" onclick="adjStamp('${m.phone}', -1)">−</button>
-          <span class="stock-num" style="color:var(--sage-dark);">🍀${m.stamps || 0}</span>
-          <button class="btn-mini" onclick="adjStamp('${m.phone}', 1)">+</button>
-        </div>
-      </div>
-    </div>`).join("");
+        ${shipInfo}
+      </div>`;
+  }).join("");
 }
 </script>
 </body>

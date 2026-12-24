@@ -465,6 +465,63 @@ function doPost(e) {
       return jsonOut({ ok: false, error: "회원을 찾지 못했어요." });
     }
 
+    if (action === "admin_delete_order") {
+      if (String(body.pin || "") !== "080846") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
+      const orderNo = String(body.orderNo || "").trim();
+      const ss = getSpreadsheet();
+      const oSh = ss.getSheetByName(TAB_ORDERS);
+      const oRows = oSh.getDataRange().getValues();
+      let foundRow = -1, rowData = null;
+      for (let i = 1; i < oRows.length; i++) {
+        if (String(oRows[i][0] || "").trim() === orderNo) { foundRow = i + 1; rowData = oRows[i]; break; }
+      }
+      if (foundRow === -1) return jsonOut({ ok: false, error: "주문을 찾지 못했어요." });
+
+      const prevDep = String(rowData[17] || "");
+      const prevStamp = String(rowData[18] || "");
+
+      // Restore stock only if it wasn't already cancelled
+      if (prevDep !== "취소됨") {
+        const itemsText = String(rowData[8] || "");
+        if (itemsText) {
+          const pSh = ss.getSheetByName(TAB_PRODUCTS);
+          const pRows = pSh.getDataRange().getValues();
+          const nameToRow = {};
+          for (let i = 1; i < pRows.length; i++) {
+            nameToRow[String(pRows[i][1] || "").trim()] = { rowIdx: i + 1, stock: Number(pRows[i][4] || 0) };
+          }
+          itemsText.split(" / ").forEach(part => {
+            const m = part.match(/^(.+?)\s*x(\d+)$/);
+            if (!m) return;
+            const nm = m[1].trim(), qty = Number(m[2] || 0);
+            if (nameToRow[nm] && qty > 0) {
+              const next = nameToRow[nm].stock + qty;
+              pSh.getRange(nameToRow[nm].rowIdx, 5).setValue(next);
+              nameToRow[nm].stock = next;
+            }
+          });
+        }
+      }
+
+      // Subtract stamps if previously 적립완료
+      const memPhone = normPhone(rowData[4] || "");
+      const baseAmt = Math.max(0, Number(rowData[14] || rowData[9] || 0) - Number(rowData[13] || 0));
+      const lostSt = Math.floor(baseAmt / 5000);
+      if (prevStamp === "적립완료" && memPhone && lostSt > 0) {
+        const mSh = ss.getSheetByName(TAB_MEMBERS);
+        const mRows = mSh.getDataRange().getValues();
+        for (let i = 1; i < mRows.length; i++) {
+          if (normPhone(mRows[i][0] || "") === memPhone) {
+            mSh.getRange(i + 1, 5).setValue(Math.max(0, Number(mRows[i][4] || 0) - lostSt));
+            break;
+          }
+        }
+      }
+
+      oSh.deleteRow(foundRow);
+      return jsonOut({ ok: true, deleted: orderNo });
+    }
+
     return jsonOut({ ok: false, error: "unknown_action" });
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
