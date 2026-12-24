@@ -121,6 +121,7 @@
     font-size: 22px; text-align: center; letter-spacing: 10px; font-weight: 900; outline: none;
   }
   .pin-input:focus { border-color: var(--sage); }
+  .pin-input::placeholder { color: #b5bab6; font-size: 15px; font-weight: 600; letter-spacing: 0; }
   .pin-btn {
     width: 100%; margin-top: 12px; border: none; border-radius: 14px;
     background: var(--sage-dark); color: #fff; font-size: 15px; font-weight: 900; padding: 13px; cursor: pointer;
@@ -137,7 +138,7 @@
 <div id="pinScreen" class="pin-wrap">
   <h2>🐰 벨래빗상점 사장님</h2>
   <p>비밀번호 6자리를 입력해 주세요</p>
-  <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" onkeydown="if(event.key==='Enter')unlockAdmin()" />
+  <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="숫자 6자리 입력" onkeydown="if(event.key==='Enter')unlockAdmin()" />
   <button class="pin-btn" onclick="unlockAdmin()">들어가기</button>
 </div>
 
