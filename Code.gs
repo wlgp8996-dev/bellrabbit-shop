@@ -324,7 +324,7 @@ function doPost(e) {
     }
 
     if (action === "admin_overview") {
-      if (String(body.pin || "") !== "0406") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
+      if (String(body.pin || "") !== "080846") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
       const ss = getSpreadsheet();
       const todayStr = Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd");
 
@@ -402,7 +402,7 @@ function doPost(e) {
     }
 
     if (action === "admin_confirm_deposit") {
-      if (String(body.pin || "") !== "0406") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
+      if (String(body.pin || "") !== "080846") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
       const orderNo = String(body.orderNo || "").trim();
       const ss = getSpreadsheet();
       const oSh = ss.getSheetByName(TAB_ORDERS);
@@ -435,7 +435,7 @@ function doPost(e) {
     }
 
     if (action === "admin_update_stock") {
-      if (String(body.pin || "") !== "0406") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
+      if (String(body.pin || "") !== "080846") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
       const id = String(body.id || "").trim();
       const stock = Math.max(0, Number(body.stock || 0));
       const pSh = getSpreadsheet().getSheetByName(TAB_PRODUCTS);
@@ -450,7 +450,7 @@ function doPost(e) {
     }
 
     if (action === "admin_update_stamp") {
-      if (String(body.pin || "") !== "0406") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
+      if (String(body.pin || "") !== "080846") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
       const phone = normPhone(body.phone || "");
       const delta = Number(body.delta || 0);
       const mSh = getSpreadsheet().getSheetByName(TAB_MEMBERS);

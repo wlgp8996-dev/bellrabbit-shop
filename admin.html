@@ -136,8 +136,8 @@
 
 <div id="pinScreen" class="pin-wrap">
   <h2>🐰 벨래빗상점 사장님</h2>
-  <p>비밀번호 4자리를 입력해 주세요</p>
-  <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')unlockAdmin()" />
+  <p>비밀번호 6자리를 입력해 주세요</p>
+  <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" onkeydown="if(event.key==='Enter')unlockAdmin()" />
   <button class="pin-btn" onclick="unlockAdmin()">들어가기</button>
 </div>
 
@@ -226,7 +226,7 @@ function maskPhone(p) {
 
 async function unlockAdmin() {
   const pin = document.getElementById("pinInput").value.trim();
-  if (pin.length !== 4) { toast("비밀번호 4자리를 입력해 주세요."); return; }
+  if (pin.length !== 4) { toast("비밀번호 6자리를 입력해 주세요."); return; }
   ADMIN_PIN = pin;
   const ok = await loadOverview(true);
   if (ok) {
