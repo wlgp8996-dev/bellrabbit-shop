@@ -219,6 +219,12 @@
 .rc-img-tip { font-size:11.5px; color:#6d7d70; margin:6px 0 0; }
 .rc-btn-row { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
 
+
+.prod-qty-wrap { position:absolute; top:8px; right:8px; display:flex; align-items:center; gap:3px; z-index:4; }
+.prod-qty-wrap .prod-qty-badge { position:static; }
+.prod-qty-minus { width:22px; height:22px; border:0; border-radius:50%; background:#4d3b32; color:#fff; font-size:15px; font-weight:800; line-height:1; display:flex; align-items:center; justify-content:center; padding:0; cursor:pointer; box-shadow:0 2px 5px rgba(0,0,0,0.18); }
+.prod-qty-minus:active { transform:scale(0.88); }
+
 </style>
 </head>
 <body>
@@ -521,7 +527,7 @@ function renderGrid() {
     return `
       <div class="prod-card ${qty>0?'selected':''} ${out?'soldout':''}" onclick="addItem('${p.id}')">
         <span class="stock-pill ${out?'out':(low?'low':'')}">${out ? '매진' : `남은 ${p.stock}개`}</span>
-        ${qty>0 ? `<div class="prod-qty-badge">${qty}</div>` : ""}
+        ${qty>0 ? `<div class="prod-qty-wrap" onclick="event.stopPropagation();"><button type="button" class="prod-qty-minus" aria-label="1개 빼기" onclick="changeQty('${p.id}',-1)">−</button><div class="prod-qty-badge">${qty}</div></div>` : ""}
         <div class="prod-thumb">${thumb}</div>
         ${p.hasDeal ? `<span class="prod-tag">묶음 할인</span>` : ""}
         <div class="prod-name">${p.name}</div>
