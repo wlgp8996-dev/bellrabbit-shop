@@ -92,35 +92,6 @@ function doGet(e) {
       products: readProducts()
     });
   }
-  if (action === "my_orders") {
-    const phone = normPhone(body.phone || "");
-    const pin = String(body.pin || "").trim();
-    if (!phone || !/^\d{6}$/.test(pin)) return jsonOut({ ok: false, error: "전화번호와 숫자 6자리를 입력해 주세요." });
-    const foundM = findMemberRow(phone);
-    if (!foundM || sha256Hex(String(foundM.data[2]) + ":" + pin) !== String(foundM.data[1])) {
-      return jsonOut({ ok: false, error: "회원 정보가 맞지 않아요." });
-    }
-    const oRows = sheet(TAB_ORDERS).getDataRange().getValues();
-    const out = [];
-    for (let i = oRows.length - 1; i >= 1; i--) {
-      const r = oRows[i];
-      const rowPhone = normPhone(r[4] || "");
-      const rowCash = normPhone(r[6] || "");
-      if (rowPhone === phone || rowCash === phone) {
-        out.push({
-          orderNo: String(r[0] || ""),
-          time: String(r[1] || ""),
-          fulfillment: String(r[2] || "매장"),
-          depositor: String(r[3] || ""),
-          itemsText: String(r[8] || ""),
-          finalTotal: Number(r[13] || r[9] || 0),
-          status: String(r[16] || "입금 확인 대기")
-        });
-      }
-    }
-    return jsonOut({ ok: true, orders: out });
-  }
-
   return jsonOut({ ok: false, error: "unknown_action" });
 }
 
@@ -255,6 +226,36 @@ function doPost(e) {
         time: nowStr,
         products: readProducts()
       });
+    }
+
+
+    if (action === "my_orders") {
+      const phone = normPhone(body.phone || "");
+      const pin = String(body.pin || "").trim();
+      if (!phone || !/^\d{6}$/.test(pin)) return jsonOut({ ok: false, error: "전화번호와 숫자 6자리를 입력해 주세요." });
+      const foundM = findMemberRow(phone);
+      if (!foundM || sha256Hex(String(foundM.data[2]) + ":" + pin) !== String(foundM.data[1])) {
+        return jsonOut({ ok: false, error: "회원 정보가 맞지 않아요." });
+      }
+      const oRows = sheet(TAB_ORDERS).getDataRange().getValues();
+      const out = [];
+      for (let i = oRows.length - 1; i >= 1; i--) {
+        const r = oRows[i];
+        const rowPhone = normPhone(r[4] || "");
+        const rowCash = normPhone(r[6] || "");
+        if (rowPhone === phone || rowCash === phone) {
+          out.push({
+            orderNo: String(r[0] || ""),
+            time: String(r[1] || ""),
+            fulfillment: String(r[2] || "매장"),
+            depositor: String(r[3] || ""),
+            itemsText: String(r[8] || ""),
+            finalTotal: Number(r[13] || r[9] || 0),
+            status: String(r[16] || "입금 확인 대기")
+          });
+        }
+      }
+      return jsonOut({ ok: true, orders: out });
     }
 
     return jsonOut({ ok: false, error: "unknown_action" });
