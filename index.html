@@ -288,6 +288,18 @@ body.modal-open #mobileBar { display:none !important; }
 }
 #checkoutModal .modal { padding-bottom:18px; }
 
+
+/* === Added: inline deposit-confirm toggle right under bank account === */
+.deposit-confirm-btn {
+  width:100%; margin-top:10px; border:2px solid #3d5342; border-radius:12px;
+  background:#ffffff; color:#3d5342; font-size:14.5px; font-weight:900;
+  padding:11px 12px; cursor:pointer; transition:all 0.15s ease;
+}
+.deposit-confirm-btn.done {
+  background:#2e7d4f; border-color:#2e7d4f; color:#ffffff;
+}
+.deposit-confirm-btn:active { transform:scale(0.98); }
+
 </style>
 </head>
 <body>
@@ -420,6 +432,7 @@ body.modal-open #mobileBar { display:none !important; }
         <button type="button" class="bank-copy-btn" onclick="copyBankAccount()">계좌 복사</button>
       </div>
       <div class="hint" id="bankHolder">예금주: 벨래빗상점 홍지혜</div>
+      <button type="button" class="deposit-confirm-btn" id="depositConfirmBtn" onclick="toggleDepositConfirm()">입금 완료</button>
     </div>
 
     <div class="order-code-box">
@@ -591,6 +604,7 @@ let fulfillment = "매장";
 let currentOrderNo = "";
 let currentMember = null;
 let sessionAuth = null;
+let depositConfirmed = false;
 let authTab = "login";
 let idleTimer = null;
 let idleWarnTimer = null;
@@ -870,7 +884,7 @@ function openCheckout() {
   document.getElementById("bankDisplay").textContent = SETTINGS.bank_number;
   document.getElementById("bankHolder").textContent = SETTINGS.bank_holder;
   onYtInput();
-  restoreSavedCustomer(); document.getElementById("checkoutModal").classList.add("open");
+  depositConfirmed = false; updateDepositConfirmUI(); restoreSavedCustomer(); document.getElementById("checkoutModal").classList.add("open");
 }
 function onYtInput() {
   const t = calcTotals(document.getElementById("ytHandle").value);
@@ -916,7 +930,15 @@ async function completeOrder() {
       })
     }).then(r => r.json()).catch(() => ({ ok:false, error:"서버 연결 오류" }));
     if (!res.ok) {
-      btn.disabled = false; btn.textContent = "구매 · 입금 완료! 영수증 받기";
+      const earnedStamps = Math.floor(Math.max(0, Number(t.finalTotal || 0) - Number(t.deliveryFee || 0)) / 5000);
+  depositConfirmed = true;
+  updateDepositConfirmUI();
+  if (currentMember && earnedStamps > 0) {
+    currentMember.stamps = Math.min(10, Number(currentMember.stamps || 0) + earnedStamps);
+    renderStamps();
+    toast(`입금 완료! 도장 +${earnedStamps}개 찍었어요! (입금 확인 후 최종 확정)`);
+  }
+  btn.disabled = false; btn.textContent = "입금 완료! 영수증 받기";
       toast(res.error || "주문 저장 실패"); return;
     }
     orderNo = res.orderNo; nowText = res.time;
@@ -1527,6 +1549,29 @@ function fallbackCopy(val, cb) {
   try { document.execCommand("copy"); } catch (e) {}
   ta.remove();
   if (cb) cb();
+}
+
+
+function updateDepositConfirmUI() {
+  const b = document.getElementById("depositConfirmBtn");
+  if (!b) return;
+  if (depositConfirmed) {
+    b.classList.add("done");
+    b.textContent = "✓ 입금 완료";
+  } else {
+    b.classList.remove("done");
+    b.textContent = "입금 완료";
+  }
+}
+function toggleDepositConfirm() {
+  depositConfirmed = !depositConfirmed;
+  updateDepositConfirmUI();
+  if (depositConfirmed) {
+    const t = calcTotals(document.getElementById("ytHandle")?.value || "");
+    const st = Math.floor(Math.max(0, Number(t.finalTotal || 0) - Number(t.deliveryFee || 0)) / 5000);
+    if (currentMember && st > 0) toast(`입금 완료 체크됨! 아래 영수증 받기를 누르면 도장 +${st}개가 찍혀요.`);
+    else toast("입금 완료로 바뀌었어요! 아래 영수증 받기를 눌러 주세요.");
+  }
 }
 
 </script>
