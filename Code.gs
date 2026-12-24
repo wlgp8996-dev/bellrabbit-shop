@@ -61,8 +61,10 @@ function readProducts() {
   return out;
 }
 
-function normPhone(p) {
-  return String(p || "").replace(/\D/g, "");
+function normPhone(v) {
+  let d = String(v || "").replace(/\D/g, "");
+  if (d.length === 10 && d.startsWith("10")) d = "0" + d;
+  return d;
 }
 
 function findMemberRow(phone) {
@@ -94,32 +96,25 @@ function doGet(e) {
     const phone = normPhone(body.phone || "");
     const pin = String(body.pin || "").trim();
     if (!phone || !/^\d{6}$/.test(pin)) return jsonOut({ ok: false, error: "전화번호와 숫자 6자리를 입력해 주세요." });
-    const mRows = sheet(TAB_MEMBERS).getDataRange().getValues();
-    let okAuth = false;
-    for (let i = 1; i < mRows.length; i++) {
-      if (normPhone(mRows[i][0]) === phone) {
-        const salt = String(mRows[i][2] || "");
-        const expected = String(mRows[i][3] || "");
-        if (hashPin(pin, salt) === expected) okAuth = true;
-        break;
-      }
+    const foundM = findMemberRow(phone);
+    if (!foundM || sha256Hex(String(foundM.data[2]) + ":" + pin) !== String(foundM.data[1])) {
+      return jsonOut({ ok: false, error: "회원 정보가 맞지 않아요." });
     }
-    if (!okAuth) return jsonOut({ ok: false, error: "회원 정보가 맞지 않아요." });
     const oRows = sheet(TAB_ORDERS).getDataRange().getValues();
     const out = [];
     for (let i = oRows.length - 1; i >= 1; i--) {
       const r = oRows[i];
       const rowPhone = normPhone(r[4] || "");
-      const rowCash = normPhone(r[8] || "");
+      const rowCash = normPhone(r[6] || "");
       if (rowPhone === phone || rowCash === phone) {
         out.push({
           orderNo: String(r[0] || ""),
           time: String(r[1] || ""),
           fulfillment: String(r[2] || "매장"),
           depositor: String(r[3] || ""),
-          itemsText: String(r[6] || ""),
-          finalTotal: Number(r[7] || 0),
-          status: String(r[10] || "입금 확인 대기")
+          itemsText: String(r[8] || ""),
+          finalTotal: Number(r[13] || r[9] || 0),
+          status: String(r[16] || "입금 확인 대기")
         });
       }
     }
@@ -149,7 +144,7 @@ function doPost(e) {
       const salt = Utilities.getUuid().slice(0, 12);
       const hash = sha256Hex(salt + ":" + pin);
       const sh = getSpreadsheet().getSheetByName(TAB_MEMBERS);
-      sh.appendRow([phone, hash, salt, name, 0, "N", "N", "N", new Date().toISOString().slice(0, 10)]);
+      sh.appendRow(["'" + phone, hash, salt, name, 0, "N", "N", "N", new Date().toISOString().slice(0, 10)]);
       return jsonOut({
         ok: true,
         member: { phone: phone, name: name, stamps: 0, used5: false, used10: false, usedYt: false }
