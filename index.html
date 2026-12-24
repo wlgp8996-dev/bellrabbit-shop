@@ -225,6 +225,24 @@
 .prod-qty-minus { width:22px; height:22px; border:0; border-radius:50%; background:#4d3b32; color:#fff; font-size:15px; font-weight:800; line-height:1; display:flex; align-items:center; justify-content:center; padding:0; cursor:pointer; box-shadow:0 2px 5px rgba(0,0,0,0.18); }
 .prod-qty-minus:active { transform:scale(0.88); }
 
+
+/* === Added: Order history / cancel / edit modals === */
+.ord-card { background:#fff; border:1.5px solid #e1e8e2; border-radius:14px; padding:12px; margin-bottom:10px; }
+.ord-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.ord-no { font-size:13px; font-weight:800; color:#3d5342; }
+.ord-badge { font-size:11px; font-weight:800; padding:3px 8px; border-radius:999px; background:#fff3d6; color:#9a6b00; }
+.ord-badge.cancelled { background:#fdecee; color:#c84b61; }
+.ord-badge.edited { background:#e7f2ff; color:#1f5fa8; }
+.ord-meta { font-size:11.5px; color:#777; margin-bottom:6px; line-height:1.45; }
+.ord-items { font-size:12.5px; color:#4d3b32; background:#f8fbf8; border-radius:10px; padding:8px 10px; margin-bottom:8px; line-height:1.5; }
+.ord-total { display:flex; justify-content:space-between; font-size:13.5px; font-weight:800; color:#2f4434; margin-bottom:8px; }
+.ord-btns { display:flex; gap:6px; }
+.ord-btn { flex:1; border:0; border-radius:10px; padding:8px 6px; font-size:12px; font-weight:700; cursor:pointer; background:#eef4ed; color:#3d5342; }
+.ord-btn.edit { background:#fff4d6; color:#8a5d00; }
+.ord-btn.cancel { background:#fdecee; color:#c84b61; }
+.ord-btn:disabled { opacity:0.45; cursor:not-allowed; }
+.edit-item-row { display:flex; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid #eef2ee; font-size:12.5px; gap:8px; }
+
 </style>
 </head>
 <body>
@@ -238,6 +256,7 @@
       </div>
     </div>
     <div class="hero-actions">
+      <button type="button" class="pill-btn" onclick="openOrdersModal()" id="ordersTopBtn">📋 주문내역</button>
       <button type="button" class="pill-btn pink" onclick="openAuthModal()" id="authTopBtn">🔑 로그인 · 도장판</button>
     </div>
   </header>
@@ -408,6 +427,53 @@
     <div class="rc-btn-row">
       <button class="btn-main btn-pink" id="saveReceiptBtn" type="button" onclick="saveReceiptImage()">영수증 이미지 저장</button>
       <button class="btn-sub" type="button" onclick="resetCustomer('다음 손님 준비 완료!')">처음 화면으로 돌아가기</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- Order History / Cancel / Edit Modal -->
+<div class="modal-bg" id="ordersModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 class="modal-title">주문내역 · 취소 · 변경</h2>
+      <button class="modal-close" type="button" onclick="closeModal('ordersModal')">×</button>
+    </div>
+    <p class="hint" style="margin:-4px 0 10px;">이 휴대폰에서 주문한 내역을 바로 보고, <b>취소 · 수량/배송지 변경 · 영수증 재저장</b>할 수 있어요.</p>
+    <div id="ordersList" style="max-height:56vh; overflow-y:auto;"></div>
+    <button class="btn-sub" type="button" style="margin-top:8px;" onclick="closeModal('ordersModal')">닫기</button>
+  </div>
+</div>
+
+<!-- Edit Order Modal -->
+<div class="modal-bg" id="editOrderModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 class="modal-title">주문 수정 · 변경</h2>
+      <button class="modal-close" type="button" onclick="closeModal('editOrderModal')">×</button>
+    </div>
+    <div id="editOrderNo" class="hint" style="margin:-4px 0 8px; font-weight:700; color:#3d5342;"></div>
+    <div id="editOrderItems" style="max-height:26vh; overflow-y:auto; margin-bottom:10px;"></div>
+    <div class="field">
+      <label for="editFulfillment">수령 방식</label>
+      <select id="editFulfillment" onchange="toggleEditShip()">
+        <option value="매장">매장 픽업 (배송비 0원)</option>
+        <option value="택배">택배 발송 (+4,000원)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="editDepositor">입금자명</label>
+      <input id="editDepositor" type="text" placeholder="예: 홍길동" />
+    </div>
+    <div id="editShipWrap" style="display:none;">
+      <div class="field"><label for="editShipName">받는 분 성함</label><input id="editShipName" type="text" /></div>
+      <div class="field"><label for="editShipPhone">받는 분 연락처</label><input id="editShipPhone" type="tel" /></div>
+      <div class="field"><label for="editShipAddr">배송 주소</label><input id="editShipAddr" type="text" /></div>
+    </div>
+    <div class="ord-total" id="editOrderTotal" style="margin:8px 0 12px;"></div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-sub" type="button" onclick="closeModal('editOrderModal')">닫기</button>
+      <button class="btn-main btn-pink" type="button" onclick="saveEditedOrder()">변경 저장</button>
     </div>
   </div>
 </div>
@@ -758,6 +824,16 @@ async function completeOrder() {
   btn.disabled = false; btn.textContent = "이체 완료 · 영수증 보기";
   
   // Build PNG receipt preview
+  saveMyOrder({
+    orderNo, fulfillment, nowText, depositor, cashType,
+    shipName: (document.getElementById("shipName")?.value || "").trim(),
+    shipPhone: (document.getElementById("shipPhone")?.value || "").trim(),
+    shipAddr: (document.getElementById("shipAddr")?.value || "").trim(),
+    items: t.items.map(it => ({ id: it.id, name: it.name, price: it.price, qty: it.qty, sub: it.sub })),
+    rawTotal: t.rawTotal, bundleDisc: t.bundleDisc, ytDisc: t.ytDisc,
+    deliveryFee: t.deliveryFee, finalTotal: t.finalTotal,
+    status: "입금 확인 대기"
+  });
   LAST_RECEIPT_ORDER_NO = orderNo;
   try {
     LAST_RECEIPT_DATA_URL = buildReceiptImage({
@@ -1010,6 +1086,209 @@ async function saveReceiptImage() {
   a.click();
   a.remove();
   toast("영수증 이미지를 저장했어요! (안 열리면 이미지를 꾹 눌러 저장!)");
+}
+
+
+const MY_ORDERS_KEY = "br_my_orders";
+let editingOrderNo = "";
+let editingItems = [];
+let pendingCancelNo = "";
+
+function loadMyOrders() {
+  try { return JSON.parse(localStorage.getItem(MY_ORDERS_KEY) || "[]"); }
+  catch (e) { return []; }
+}
+function saveMyOrdersList(list) {
+  try { localStorage.setItem(MY_ORDERS_KEY, JSON.stringify(list.slice(0, 50))); } catch (e) {}
+}
+function saveMyOrder(ord) {
+  const list = loadMyOrders();
+  list.unshift(ord);
+  saveMyOrdersList(list);
+}
+function calcOrderSummary(items, fulfillment, ytDisc) {
+  const rawTotal = items.reduce((s, it) => s + Number(it.price) * Number(it.qty), 0);
+  let bundleDisc = 0;
+  const qtyBy = {};
+  items.forEach(it => qtyBy[it.id] = (qtyBy[it.id] || 0) + Number(it.qty));
+  if (qtyBy["p11"]) { const q = qtyBy["p11"]; bundleDisc += Math.floor(q/5)*5000 + Math.floor((q%5)/2)*1000; }
+  if (qtyBy["p20"]) { const q = qtyBy["p20"]; bundleDisc += Math.floor(q/10)*2000 + Math.floor((q%10)/3)*500; }
+  const fee = fulfillment === "택배" ? (Number((typeof SETTINGS !== "undefined" && SETTINGS.delivery_fee) || 4000)) : 0;
+  const finalTotal = Math.max(0, rawTotal - bundleDisc - Number(ytDisc || 0)) + fee;
+  return { rawTotal, bundleDisc, ytDisc: Number(ytDisc || 0), deliveryFee: fee, finalTotal };
+}
+
+function openOrdersModal() {
+  pendingCancelNo = "";
+  renderOrdersList();
+  document.getElementById("ordersModal").classList.add("open");
+}
+
+function renderOrdersList() {
+  const list = loadMyOrders();
+  const el = document.getElementById("ordersList");
+  if (!list.length) {
+    el.innerHTML = `<div class="cart-empty" style="padding:28px 10px;">아직 이 휴대폰에서 주문한 내역이 없어요!</div>`;
+    return;
+  }
+  el.innerHTML = list.map(o => {
+    const isCancel = o.status === "취소됨";
+    const isEdited = o.status === "변경됨";
+    const badgeCls = isCancel ? "cancelled" : (isEdited ? "edited" : "");
+    const itemsTxt = (o.items || []).map(it => `${it.name} ×${it.qty} (${fmt(it.sub || it.price*it.qty)})`).join("<br/>");
+    const shipTxt = o.fulfillment === "택배" && o.shipAddr ? `<br/>배송: ${o.shipName || ""} ${o.shipPhone || ""} · ${o.shipAddr}` : "";
+    const confirmCancel = pendingCancelNo === o.orderNo;
+    return `
+      <div class="ord-card">
+        <div class="ord-head">
+          <span class="ord-no">${o.orderNo}</span>
+          <span class="ord-badge ${badgeCls}">${o.status || "입금 확인 대기"}</span>
+        </div>
+        <div class="ord-meta">${o.nowText || ""} · ${o.fulfillment || "매장"} · 입금자: ${o.depositor || "-"}${shipTxt}</div>
+        <div class="ord-items">${itemsTxt}</div>
+        <div class="ord-total"><span>합계</span><span>${fmt(o.finalTotal)}</span></div>
+        <div class="ord-btns">
+          <button type="button" class="ord-btn" onclick="reopenReceipt('${o.orderNo}')">영수증</button>
+          <button type="button" class="ord-btn edit" ${isCancel ? "disabled" : ""} onclick="openEditOrder('${o.orderNo}')">수정·변경</button>
+          ${isCancel
+            ? `<button type="button" class="ord-btn cancel" disabled>취소됨</button>`
+            : confirmCancel
+              ? `<button type="button" class="ord-btn cancel" style="background:#c84b61;color:#fff;" onclick="confirmCancelOrder('${o.orderNo}')">진짜 취소</button>`
+              : `<button type="button" class="ord-btn cancel" onclick="askCancelOrder('${o.orderNo}')">취소</button>`}
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function askCancelOrder(orderNo) {
+  pendingCancelNo = orderNo;
+  renderOrdersList();
+  toast("한 번 더 '진짜 취소'를 누르면 취소돼요!");
+}
+
+function confirmCancelOrder(orderNo) {
+  const list = loadMyOrders();
+  const o = list.find(x => x.orderNo === orderNo);
+  if (!o) return;
+  o.status = "취소됨";
+  saveMyOrdersList(list);
+  pendingCancelNo = "";
+  renderOrdersList();
+  toast(`주문 ${orderNo} 취소 처리했어요! (입금 전이면 그대로 끝, 입금 후엔 사장님께 톡!)`);
+}
+
+function reopenReceipt(orderNo) {
+  const o = loadMyOrders().find(x => x.orderNo === orderNo);
+  if (!o) return;
+  LAST_RECEIPT_ORDER_NO = o.orderNo;
+  LAST_RECEIPT_DATA_URL = buildReceiptImage({
+    orderNo: o.orderNo, fulfillment: o.fulfillment || "매장",
+    nowText: o.nowText || "", depositor: o.depositor || "-", cashType: o.cashType || "미신청",
+    items: o.items || [], rawTotal: o.rawTotal || 0, bundleDisc: o.bundleDisc || 0,
+    ytDisc: o.ytDisc || 0, deliveryFee: o.deliveryFee || 0, finalTotal: o.finalTotal || 0,
+    bankNumber: (typeof SETTINGS !== "undefined" && SETTINGS.bank_number) || "카카오뱅크 3333-34-8161905",
+    bankHolder: (typeof SETTINGS !== "undefined" && SETTINGS.bank_holder) || "예금주: 벨래빗상점 홍지혜"
+  });
+  document.getElementById("receiptImgPreview").src = LAST_RECEIPT_DATA_URL;
+  document.getElementById("receiptImgWrap").style.display = "block";
+  document.getElementById("receiptPaper").innerHTML = `
+    <div class="rc-center"><div class="rc-brand">🐰 벨래빗상점</div><div>주문번호: ${o.orderNo}</div><div>상태: ${o.status || "입금 확인 대기"}</div></div>`;
+  closeModal("ordersModal");
+  document.getElementById("receiptModal").classList.add("open");
+}
+
+function openEditOrder(orderNo) {
+  const o = loadMyOrders().find(x => x.orderNo === orderNo);
+  if (!o) return;
+  editingOrderNo = orderNo;
+  editingItems = (o.items || []).map(it => ({ ...it }));
+  document.getElementById("editOrderNo").textContent = `주문번호: ${o.orderNo}`;
+  document.getElementById("editFulfillment").value = o.fulfillment || "매장";
+  document.getElementById("editDepositor").value = o.depositor || "";
+  document.getElementById("editShipName").value = o.shipName || "";
+  document.getElementById("editShipPhone").value = o.shipPhone || "";
+  document.getElementById("editShipAddr").value = o.shipAddr || "";
+  toggleEditShip();
+  renderEditOrderItems();
+  document.getElementById("editOrderModal").classList.add("open");
+}
+
+function toggleEditShip() {
+  const isShip = document.getElementById("editFulfillment").value === "택배";
+  document.getElementById("editShipWrap").style.display = isShip ? "block" : "none";
+  renderEditOrderTotal();
+}
+
+function renderEditOrderItems() {
+  const el = document.getElementById("editOrderItems");
+  if (!editingItems.length) {
+    el.innerHTML = `<div class="hint">품목이 모두 빠졌어요. 저장하면 취소 처리돼요.</div>`;
+  } else {
+    el.innerHTML = editingItems.map((it, idx) => `
+      <div class="edit-item-row">
+        <span style="flex:1;min-width:0;">${it.name}</span>
+        <div class="qty-ctrl">
+          <button type="button" class="qty-btn" onclick="editItemQty(${idx},-1)">−</button>
+          <span class="qty-num">${it.qty}</span>
+          <button type="button" class="qty-btn" onclick="editItemQty(${idx},1)">+</button>
+          <button type="button" class="cart-del-btn" onclick="editItemRemove(${idx})">×</button>
+        </div>
+      </div>`).join("");
+  }
+  renderEditOrderTotal();
+}
+
+function editItemQty(idx, delta) {
+  if (!editingItems[idx]) return;
+  const next = Number(editingItems[idx].qty) + delta;
+  if (next <= 0) editingItems.splice(idx, 1);
+  else {
+    editingItems[idx].qty = next;
+    editingItems[idx].sub = next * Number(editingItems[idx].price);
+  }
+  renderEditOrderItems();
+}
+function editItemRemove(idx) {
+  editingItems.splice(idx, 1);
+  renderEditOrderItems();
+}
+function renderEditOrderTotal() {
+  const o = loadMyOrders().find(x => x.orderNo === editingOrderNo) || {};
+  const ful = document.getElementById("editFulfillment").value;
+  const s = calcOrderSummary(editingItems, ful, o.ytDisc || 0);
+  document.getElementById("editOrderTotal").innerHTML = `<span>변경 후 합계</span><span>${fmt(s.finalTotal)}</span>`;
+}
+
+function saveEditedOrder() {
+  const list = loadMyOrders();
+  const o = list.find(x => x.orderNo === editingOrderNo);
+  if (!o) return;
+  if (!editingItems.length) {
+    o.status = "취소됨";
+    saveMyOrdersList(list);
+    closeModal("editOrderModal");
+    renderOrdersList();
+    toast("품목이 모두 빠져 주문을 취소했어요!");
+    return;
+  }
+  const ful = document.getElementById("editFulfillment").value;
+  const dep = document.getElementById("editDepositor").value.trim() || o.depositor;
+  const s = calcOrderSummary(editingItems, ful, o.ytDisc || 0);
+  o.items = editingItems.map(it => ({ ...it, sub: it.qty * it.price }));
+  o.fulfillment = ful;
+  o.depositor = dep;
+  o.shipName = document.getElementById("editShipName").value.trim();
+  o.shipPhone = document.getElementById("editShipPhone").value.trim();
+  o.shipAddr = document.getElementById("editShipAddr").value.trim();
+  o.rawTotal = s.rawTotal;
+  o.bundleDisc = s.bundleDisc;
+  o.deliveryFee = s.deliveryFee;
+  o.finalTotal = s.finalTotal;
+  o.status = "변경됨";
+  saveMyOrdersList(list);
+  closeModal("editOrderModal");
+  renderOrdersList();
+  toast("주문을 수정했어요! 변경된 영수증도 바로 다시 저장할 수 있어요.");
 }
 
 </script>
