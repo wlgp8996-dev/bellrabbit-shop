@@ -1373,15 +1373,45 @@ function askCancelOrder(orderNo) {
   toast("한 번 더 '진짜 취소'를 누르면 취소돼요!");
 }
 
-function confirmCancelOrder(orderNo) {
+async function confirmCancelOrder(orderNo) {
   const list = loadMyOrders();
   const o = list.find(x => x.orderNo === orderNo);
   if (!o) return;
+  const lostStamps = Number(o.earnedStamps || 0) || (o.depositConfirmed ? Math.floor(Math.max(0, Number(o.finalTotal || 0) - Number(o.deliveryFee || 0)) / 5000) : 0);
   o.status = "취소됨";
+  o.depositConfirmed = false;
+  o.earnedStamps = 0;
   saveMyOrdersList(list);
+  if (currentMember && lostStamps > 0) {
+    currentMember.stamps = Math.max(0, Number(currentMember.stamps || 0) - lostStamps);
+  }
+  renderStamps();
   pendingCancelNo = "";
   renderOrdersList();
-  toast(`주문 ${orderNo} 취소 처리했어요! (입금 전이면 그대로 끝, 입금 후엔 사장님께 톡!)`);
+
+  let syncedSheet = false;
+  if (API_URL && API_URL.startsWith("https://")) {
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "cancel_order",
+          orderNo,
+          phone: (sessionAuth && sessionAuth.phone) || ""
+        })
+      });
+      const data = await res.json().catch(() => null);
+      if (data && data.ok) {
+        syncedSheet = true;
+        if (typeof fetchCatalog === "function") fetchCatalog();
+      }
+    } catch (e) {}
+  }
+  if (syncedSheet) {
+    toast(`주문 ${orderNo} 취소 완료! 도장 회수 · 시트지(취소됨/제외) · 재고 복구까지 반영했어요.`);
+  } else {
+    toast(`주문 ${orderNo} 취소 완료! 이 화면 도장 회수됨 (시트 자동 연동은 Apps Script 재배포 후 켜져요).`);
+  }
 }
 
 function reopenReceipt(orderNo) {

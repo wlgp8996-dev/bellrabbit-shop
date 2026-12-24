@@ -258,6 +258,71 @@ function doPost(e) {
       return jsonOut({ ok: true, orders: out });
     }
 
+    if (action === "cancel_order") {
+      const orderNo = String(body.orderNo || "").trim();
+      if (!orderNo) return jsonOut({ ok: false, error: "주문번호가 없어요." });
+      const ss = getSpreadsheet();
+      const oSh = ss.getSheetByName(TAB_ORDERS);
+      const oRows = oSh.getDataRange().getValues();
+      let foundRow = -1;
+      let rowData = null;
+      for (let i = 1; i < oRows.length; i++) {
+        if (String(oRows[i][0] || "").trim() === orderNo) {
+          foundRow = i + 1;
+          rowData = oRows[i];
+          break;
+        }
+      }
+      if (foundRow === -1) return jsonOut({ ok: false, error: "주문번호를 찾지 못했어요." });
+
+      const prevDeposit = String(rowData[17] || "");
+      const prevStampStatus = String(rowData[18] || "");
+      if (prevDeposit === "취소됨") return jsonOut({ ok: true, already: true });
+
+      // Mark R(18)=취소됨, S(19)=제외
+      oSh.getRange(foundRow, 18).setValue("취소됨");
+      oSh.getRange(foundRow, 19).setValue("제외");
+
+      // Restore stock from items text ("상품명 x수량 / ...")
+      const itemsText = String(rowData[8] || "");
+      if (itemsText) {
+        const pSh = ss.getSheetByName(TAB_PRODUCTS);
+        const pRows = pSh.getDataRange().getValues();
+        const nameToRow = {};
+        for (let i = 1; i < pRows.length; i++) {
+          nameToRow[String(pRows[i][1] || "").trim()] = { rowIdx: i + 1, stock: Number(pRows[i][4] || 0) };
+        }
+        itemsText.split(" / ").forEach(part => {
+          const m = part.match(/^(.+?)\s*x(\d+)$/);
+          if (!m) return;
+          const nm = m[1].trim();
+          const qty = Number(m[2] || 0);
+          if (nameToRow[nm] && qty > 0) {
+            const next = nameToRow[nm].stock + qty;
+            pSh.getRange(nameToRow[nm].rowIdx, 5).setValue(next);
+            nameToRow[nm].stock = next;
+          }
+        });
+      }
+
+      // Subtract stamps from 회원·도장판 if previously 적립완료
+      const memPhone = normPhone(body.phone || rowData[4] || "");
+      const finalAmt = Math.max(0, Number(rowData[14] || rowData[9] || 0) - Number(rowData[13] || 0));
+      const lostStamps = Math.floor(finalAmt / 5000);
+      if (prevStampStatus === "적립완료" && memPhone && lostStamps > 0) {
+        const mSh = ss.getSheetByName(TAB_MEMBERS);
+        const mRows = mSh.getDataRange().getValues();
+        for (let i = 1; i < mRows.length; i++) {
+          if (normPhone(mRows[i][0] || "") === memPhone) {
+            const cur = Number(mRows[i][4] || 0);
+            mSh.getRange(i + 1, 5).setValue(Math.max(0, cur - lostStamps));
+            break;
+          }
+        }
+      }
+      return jsonOut({ ok: true, orderNo: orderNo, status: "취소됨" });
+    }
+
     return jsonOut({ ok: false, error: "unknown_action" });
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
