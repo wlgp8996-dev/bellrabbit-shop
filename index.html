@@ -713,7 +713,7 @@ function renderCats() {
 
 function renderGrid() {
   const visible = getVisibleProducts();
-  const list = activeCat === "전체" ? visible : visible.filter(p => p.cat === activeCat);
+  const list = (activeCat === "전체" ? visible : visible.filter(p => p.cat === activeCat)).slice().sort((a, b) => (a.id === "p31" ? -1 : b.id === "p31" ? 1 : 0));
   document.getElementById("grid").innerHTML = list.map(p => {
     const qty = cart[p.id] || 0;
     const out = sheetSynced && Number(p.stock) <= 0;

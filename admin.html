@@ -511,7 +511,7 @@ async function saveStock(id, cur) {
 }
 
 function renderStock() {
-  let list = (DATA.products || []).slice();
+  let list = (DATA.products || []).slice().sort((a, b) => (a.id === "p31" ? -1 : b.id === "p31" ? 1 : 0));
   if (stockFilter === "low") list = list.filter(p => Number(p.stock || 0) <= 5);
   const sq = (document.getElementById("stockSearch")?.value || "").trim().toLowerCase();
   if (sq) list = list.filter(p => `${p.name} ${p.cat}`.toLowerCase().includes(sq));
