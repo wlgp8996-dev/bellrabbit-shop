@@ -1,0 +1,235 @@
+/**
+ * 벨래빗상점 실시간 QR 셀프 계산대 — Google Apps Script 백엔드
+ *
+ * 배포 방법 (딱 1번, 약 30초):
+ * 1) 구글 시트 열기: https://docs.google.com/spreadsheets/d/15qBH-en318P2Qp51z12iTmxcmFt3Dw_ApaF4daWQiKM/edit
+ * 2) 상단 메뉴 [확장 프로그램] -> [Apps Script]
+ * 3) 기본 코드 지우고 이 파일 내용을 전체 붙여넣기 -> 저장 (Ctrl/Cmd + S)
+ * 4) 우측 상단 [배포] -> [새 배포] -> 유형: [웹 앱]
+ *    - 실행 주체: 나
+ *    - 액세스 권한: 모든 사용자
+ * 5) [배포] 클릭 후 나온 https://script.google.com/macros/s/.../exec 주소를
+ *    지혜님 채팅창에 붙여넣어 주세요!
+ */
+
+const SHEET_ID = "15qBH-en318P2Qp51z12iTmxcmFt3Dw_ApaF4daWQiKM";
+const NOTIFY_EMAIL = "wlgp8996@gmail.com"; // 주문 들어올 때마다 즉시 이메일 알림 발송
+const TAB_PRODUCTS = "상품·재고";
+const TAB_ORDERS   = "주문내역";
+const TAB_MEMBERS  = "회원·도장판";
+const TAB_SETTINGS = "설정";
+
+function sha256Hex(text) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8);
+  return bytes.map(b => ('0' + (b & 0xFF).toString(16)).slice(-2)).join('');
+}
+
+function getSpreadsheet() {
+  return SpreadsheetApp.openById(SHEET_ID);
+}
+
+function readSettings() {
+  const sh = getSpreadsheet().getSheetByName(TAB_SETTINGS);
+  const rows = sh.getDataRange().getValues();
+  const map = {};
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][0]) map[String(rows[i][0]).trim()] = rows[i][1];
+  }
+  return map;
+}
+
+function readProducts() {
+  const sh = getSpreadsheet().getSheetByName(TAB_PRODUCTS);
+  const rows = sh.getDataRange().getValues();
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r[0]) continue;
+    const stock = Number(r[4] || 0);
+    out.push({
+      id: String(r[0]),
+      name: String(r[1]),
+      cat: String(r[2]),
+      price: Number(r[3] || 0),
+      stock: stock,
+      soldOut: stock <= 0,
+      ownerOnly: String(r[6] || "").toUpperCase() === "Y",
+      bundleGroup: String(r[7] || ""),
+      emoji: String(r[8] || "🎁")
+    });
+  }
+  return out;
+}
+
+function normPhone(p) {
+  return String(p || "").replace(/\D/g, "");
+}
+
+function findMemberRow(phone) {
+  const sh = getSpreadsheet().getSheetByName(TAB_MEMBERS);
+  const rows = sh.getDataRange().getValues();
+  const key = normPhone(phone);
+  for (let i = 1; i < rows.length; i++) {
+    if (normPhone(rows[i][0]) === key) return { rowIdx: i + 1, data: rows[i] };
+  }
+  return null;
+}
+
+function jsonOut(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  const action = (e && e.parameter && e.parameter.action) || "catalog";
+  if (action === "catalog") {
+    return jsonOut({
+      ok: true,
+      settings: readSettings(),
+      products: readProducts()
+    });
+  }
+  return jsonOut({ ok: false, error: "unknown_action" });
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.tryLock(10000);
+  try {
+    const body = JSON.parse((e.postData && e.postData.contents) || "{}");
+    const action = body.action;
+
+    if (action === "signup") {
+      const phone = normPhone(body.phone);
+      const pin = String(body.pin || "");
+      const name = String(body.name || "").trim();
+      if (phone.length < 10 || !/^\d{6}$/.test(pin) || !name) {
+        return jsonOut({ ok: false, error: "전화번호, 이름, 숫자 6자리 비밀번호를 정확히 입력해 주세요." });
+      }
+      if (findMemberRow(phone)) {
+        return jsonOut({ ok: false, error: "이미 가입된 전화번호예요. 로그인해 주세요!" });
+      }
+      const salt = Utilities.getUuid().slice(0, 12);
+      const hash = sha256Hex(salt + ":" + pin);
+      const sh = getSpreadsheet().getSheetByName(TAB_MEMBERS);
+      sh.appendRow([phone, hash, salt, name, 0, "N", "N", "N", new Date().toISOString().slice(0, 10)]);
+      return jsonOut({
+        ok: true,
+        member: { phone: phone, name: name, stamps: 0, used5: false, used10: false, usedYt: false }
+      });
+    }
+
+    if (action === "login") {
+      const phone = normPhone(body.phone);
+      const pin = String(body.pin || "");
+      const found = findMemberRow(phone);
+      if (!found) return jsonOut({ ok: false, error: "가입되지 않은 전화번호예요." });
+      const r = found.data;
+      const hash = sha256Hex(String(r[2]) + ":" + pin);
+      if (hash !== String(r[1])) return jsonOut({ ok: false, error: "비밀번호 6자리가 맞지 않아요." });
+      return jsonOut({
+        ok: true,
+        member: {
+          phone: phone,
+          name: String(r[3]),
+          stamps: Number(r[4] || 0),
+          used5: String(r[5]) === "Y",
+          used10: String(r[6]) === "Y",
+          usedYt: String(r[7]) === "Y"
+        }
+      });
+    }
+
+    if (action === "order") {
+      const ss = getSpreadsheet();
+      const prodSh = ss.getSheetByName(TAB_PRODUCTS);
+      const prodRows = prodSh.getDataRange().getValues();
+      const orderItems = body.items || [];
+      if (!orderItems.length) return jsonOut({ ok: false, error: "담은 상품이 없어요." });
+
+      // Check & subtract stock atomically
+      const rowMap = {};
+      for (let i = 1; i < prodRows.length; i++) {
+        rowMap[String(prodRows[i][0])] = { rowIdx: i + 1, price: Number(prodRows[i][3] || 0), stock: Number(prodRows[i][4] || 0), name: String(prodRows[i][1]), ownerOnly: String(prodRows[i][6]).toUpperCase() === "Y" };
+      }
+      for (const it of orderItems) {
+        const info = rowMap[String(it.id)];
+        if (!info || info.ownerOnly) return jsonOut({ ok: false, error: "주문할 수 없는 상품이 포함돼 있어요." });
+        if (info.stock < Number(it.qty || 0)) {
+          return jsonOut({ ok: false, error: `${info.name} 재고가 부족해요! (남은 수량 ${info.stock}개)` });
+        }
+      }
+      for (const it of orderItems) {
+        const info = rowMap[String(it.id)];
+        const newStock = Math.max(0, info.stock - Number(it.qty || 0));
+        prodSh.getRange(info.rowIdx, 5).setValue(newStock);
+        info.stock = newStock;
+      }
+
+      const orderNo = "BR-" + String(Date.now()).slice(-6);
+      const itemsText = orderItems.map(it => `${it.name} x${it.qty}`).join(" / ");
+      const orderSh = ss.getSheetByName(TAB_ORDERS);
+      const nowStr = Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd HH:mm");
+
+      orderSh.appendRow([
+        orderNo,
+        nowStr,
+        body.fulfillment || "매장",
+        body.depositor || "",
+        normPhone(body.memberPhone || ""),
+        body.shipName || "",
+        body.shipPhone || "",
+        body.shipAddr || "",
+        itemsText,
+        Number(body.rawTotal || 0),
+        Number(body.bundleDisc || 0),
+        Number(body.ytDisc || 0),
+        body.ytId || "",
+        Number(body.deliveryFee || 0),
+        Number(body.finalTotal || 0),
+        body.cashType || "미신청",
+        body.cashNum || "",
+        "입금확인대기",
+        "확인대기"
+      ]);
+
+      // 즉시 주문 알림 이메일 발송 (아이폰 Gmail 푸시 알림!)
+      try {
+        const tag = (body.fulfillment === "택배") ? "[택배주문]" : "[매장·계좌이체]";
+        const subject = `🐰 ${tag} ${body.depositor || "고객"}님 ${Number(body.finalTotal || 0).toLocaleString("ko-KR")}원 (${orderNo})`;
+        const lines = [
+          `새 주문이 들어왔어요!`,
+          ``,
+          `주문번호: ${orderNo}`,
+          `일시: ${nowStr}`,
+          `수령방식: ${body.fulfillment || "매장"}`,
+          `입금자명: ${body.depositor || ""}`,
+          `품목: ${itemsText}`,
+          `최종금액: ${Number(body.finalTotal || 0).toLocaleString("ko-KR")}원`,
+          body.ytId ? `유튜브 할인: ${body.ytId} (−1,000원, 실제 구독 확인 필요)` : "",
+          body.fulfillment === "택배" ? `배송정보: ${body.shipName} / ${body.shipPhone} / ${body.shipAddr}` : "",
+          body.cashType && body.cashType !== "미신청" ? `현금영수증 요청: ${body.cashType} (${body.cashNum})` : "",
+          ``,
+          `시트 바로 열기: https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`
+        ].filter(Boolean).join("\n");
+        MailApp.sendEmail(NOTIFY_EMAIL, subject, lines);
+      } catch (mailErr) {
+        // 메일 권한 미승인 시에도 주문 저장은 정상 완료
+      }
+
+      return jsonOut({
+        ok: true,
+        orderNo: orderNo,
+        time: nowStr,
+        products: readProducts()
+      });
+    }
+
+    return jsonOut({ ok: false, error: "unknown_action" });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
