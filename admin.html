@@ -183,6 +183,7 @@
       <button class="chip active" id="fltAll" onclick="setOrderFilter('all')">전체</button>
       <button class="chip" id="fltWait" onclick="setOrderFilter('wait')">확인 대기</button>
       <button class="chip" id="fltPaid" onclick="setOrderFilter('paid')">입금 완료</button>
+      <button class="chip" id="fltCancel" onclick="setOrderFilter('cancel')">구매 취소</button>
     </div>
     <div id="ordersList"></div>
   </div>
@@ -306,23 +307,35 @@ function switchTab(t) {
 
 function setOrderFilter(f) {
   ordFilter = f;
-  ["All","Wait","Paid"].forEach(k => {
+  ["All","Wait","Paid","Cancel"].forEach(k => {
     document.getElementById("flt"+k).classList.toggle("active", f === k.toLowerCase());
   });
   renderOrders();
 }
 
 function renderOrders() {
-  let list = (DATA.orders || []).filter(o => o.depositStatus !== "취소됨");
-  if (ordFilter === "wait") list = list.filter(o => o.depositStatus === "입금확인대기");
+  const allOrders = DATA.orders || [];
+  let list = allOrders.slice();
+  if (ordFilter === "all") list = list.filter(o => o.depositStatus !== "취소됨");
+  else if (ordFilter === "wait") list = list.filter(o => o.depositStatus === "입금확인대기");
   else if (ordFilter === "paid") list = list.filter(o => o.depositStatus === "입금완료");
+  else if (ordFilter === "cancel") list = list.filter(o => o.depositStatus === "취소됨");
+
+  const cancelChip = document.getElementById("fltCancel");
+  if (cancelChip) {
+    const cCnt = allOrders.filter(o => o.depositStatus === "취소됨").length;
+    cancelChip.textContent = cCnt > 0 ? `구매 취소 (${cCnt})` : "구매 취소";
+  }
 
   const el = document.getElementById("ordersList");
   if (!list.length) {
-    el.innerHTML = `<div class="empty">해당하는 주문이 아직 없어요!</div>`;
+    el.innerHTML = `<div class="empty">${ordFilter === "cancel" ? "취소된 주문이 없어요! 👍" : "해당하는 주문이 아직 없어요!"}</div>`;
     return;
   }
-  el.innerHTML = list.map(o => {
+  const clearAllBar = ordFilter === "cancel"
+    ? `<button class="btn btn-cancel" style="width:100%; margin-bottom:10px; border:1.5px solid #f0c2cc;" onclick="clearAllCancelled()">구매 취소 목록 전체 비우기 (${list.length}건)</button>`
+    : "";
+  el.innerHTML = clearAllBar + list.map(o => {
     const isPaid = o.depositStatus === "입금완료";
     const isCancel = o.depositStatus === "취소됨";
     const cls = isPaid ? "paid" : (isCancel ? "cancel" : "wait");
@@ -345,7 +358,7 @@ function renderOrders() {
         </div>
         <div class="btn-row">
           <button class="btn btn-ok" ${isPaid ? "disabled" : ""} onclick="confirmDeposit('${o.orderNo}')">${isPaid ? "✓ 입금 완료됨" : "✓ 입금 완료"}</button>
-          <button class="btn btn-cancel" onclick="deleteOrderAdmin('${o.orderNo}')">삭제(취소)</button>
+          <button class="btn btn-cancel" onclick="deleteOrderAdmin('${o.orderNo}')">${isCancel ? "완전 삭제" : "삭제(취소)"}</button>
         </div>
       </div>`;
   }).join("");
@@ -383,6 +396,26 @@ async function deleteOrderAdmin(orderNo) {
     toast(`주문 ${orderNo} 삭제 · 재고 복구 완료!`);
     await loadOverview();
   } catch (e) { toast("네트워크 오류예요."); }
+}
+
+
+async function clearAllCancelled() {
+  const cancelled = (DATA.orders || []).filter(o => o.depositStatus === "취소됨");
+  if (!cancelled.length) return;
+  if (!confirm(`취소된 주문 ${cancelled.length}건을 구글 시트에서 모두 삭제할까요?`)) return;
+  let okCnt = 0;
+  for (const o of cancelled) {
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "admin_delete_order", pin: ADMIN_PIN, orderNo: o.orderNo })
+      });
+      const d = await res.json();
+      if (d && d.ok) okCnt++;
+    } catch (e) {}
+  }
+  toast(`취소 목록 ${okCnt}건 깔끔하게 비웠어요!`);
+  await loadOverview();
 }
 
 async function cancelOrderAdmin(orderNo) {
