@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>벨래빗상점 사장님 대시보드</title>
+<style>
+  :root {
+    --bg: #f6f4ee; --card: #ffffff; --sage: #587560; --sage-dark: #3d5342;
+    --sage-soft: #eaf2ec; --pink: #e47b96; --pink-soft: #fdeef2;
+    --amber: #b36b00; --amber-soft: #fff4e0; --red: #c84b61; --red-soft: #fdecef;
+    --ink: #2c2f2d; --muted: #6e7570; --line: #e4e1d8;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    background: var(--bg); color: var(--ink); padding-bottom: 48px;
+  }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 14px; }
+  .top {
+    background: linear-gradient(135deg, #5f7f67 0%, #445e4b 100%);
+    color: #fff; border-radius: 20px; padding: 18px 18px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 8px 20px rgba(61,83,66,0.16);
+  }
+  .top h1 { margin: 0; font-size: 18px; font-weight: 900; letter-spacing: -0.3px; }
+  .top .sub { font-size: 12px; opacity: 0.88; margin-top: 3px; }
+  .refresh-btn {
+    border: none; background: rgba(255,255,255,0.2); color: #fff;
+    border-radius: 12px; padding: 9px 12px; font-size: 12.5px; font-weight: 800; cursor: pointer;
+  }
+  .refresh-btn:active { transform: scale(0.96); }
+
+  .kpis {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px;
+  }
+  .kpi {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 13px 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+  }
+  .kpi .lbl { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+  .kpi .val { font-size: 20px; font-weight: 900; margin-top: 4px; color: var(--ink); letter-spacing: -0.4px; }
+  .kpi.sage { background: var(--sage-soft); border-color: #cfe0d3; }
+  .kpi.sage .val { color: var(--sage-dark); }
+  .kpi.amber { background: var(--amber-soft); border-color: #f3d7a8; }
+  .kpi.amber .val { color: var(--amber); }
+
+  .tabs {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
+    margin: 14px 0 12px;
+  }
+  .tab {
+    border: 1.5px solid var(--line); background: var(--card); color: var(--muted);
+    border-radius: 13px; padding: 10px 6px; font-size: 13px; font-weight: 800; cursor: pointer;
+  }
+  .tab.active {
+    background: var(--sage-dark); border-color: var(--sage-dark); color: #fff;
+  }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px; margin-bottom: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+  }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 900; padding: 4px 8px; border-radius: 999px;
+  }
+  .badge.wait { background: var(--amber-soft); color: var(--amber); }
+  .badge.paid { background: #dff3e6; color: #236c41; }
+  .badge.cancel { background: var(--red-soft); color: var(--red); }
+  .badge.low { background: #fff0d8; color: #a15c00; }
+  .badge.sold { background: var(--red-soft); color: var(--red); }
+
+  .ord-no { font-size: 14px; font-weight: 900; color: var(--ink); }
+  .ord-meta { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+  .ord-items {
+    margin-top: 8px; background: #faf9f5; border-radius: 10px; padding: 8px 10px;
+    font-size: 12.5px; line-height: 1.45; color: #363a37;
+  }
+  .ord-amt { font-size: 16px; font-weight: 900; color: var(--sage-dark); margin-top: 8px; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .btn {
+    border: none; border-radius: 11px; padding: 10px 10px; font-size: 13px; font-weight: 900; cursor: pointer;
+  }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn-ok { background: #2e7d4f; color: #fff; }
+  .btn-cancel { background: var(--red-soft); color: var(--red); }
+  .btn-mini {
+    border: 1.5px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 10px; width: 34px; height: 34px; font-size: 17px; font-weight: 900; cursor: pointer;
+  }
+  .btn-save {
+    border: none; background: var(--sage-dark); color: #fff; border-radius: 10px;
+    padding: 0 11px; height: 34px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .stock-ctrl { display: flex; align-items: center; gap: 6px; }
+  .stock-num { min-width: 34px; text-align: center; font-size: 15px; font-weight: 900; }
+
+  .filter-row { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .chip {
+    border: 1px solid var(--line); background: #fff; color: var(--muted);
+    border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .chip.active { background: var(--sage-soft); color: var(--sage-dark); border-color: #9ec0a7; }
+
+  .empty {
+    text-align: center; padding: 32px 12px; color: var(--muted); font-size: 13px; line-height: 1.6;
+  }
+  .banner {
+    background: var(--pink-soft); border: 1px solid #f4c6d2; color: #9c2f4b;
+    border-radius: 14px; padding: 12px 14px; font-size: 12.5px; line-height: 1.55; margin-bottom: 12px;
+  }
+  .pin-wrap {
+    max-width: 340px; margin: 16vh auto 0; background: #fff; border: 1px solid var(--line);
+    border-radius: 22px; padding: 26px 20px; text-align: center; box-shadow: 0 12px 28px rgba(0,0,0,0.06);
+  }
+  .pin-wrap h2 { margin: 0 0 6px; font-size: 19px; font-weight: 900; color: var(--sage-dark); }
+  .pin-wrap p { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+  .pin-input {
+    width: 100%; border: 2px solid var(--line); border-radius: 14px; padding: 12px;
+    font-size: 22px; text-align: center; letter-spacing: 10px; font-weight: 900; outline: none;
+  }
+  .pin-input:focus { border-color: var(--sage); }
+  .pin-btn {
+    width: 100%; margin-top: 12px; border: none; border-radius: 14px;
+    background: var(--sage-dark); color: #fff; font-size: 15px; font-weight: 900; padding: 13px; cursor: pointer;
+  }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    background: rgba(34,40,36,0.94); color: #fff; padding: 11px 16px; border-radius: 999px;
+    font-size: 13px; font-weight: 700; display: none; z-index: 999; max-width: 90vw; text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<div id="pinScreen" class="pin-wrap">
+  <h2>🐰 벨래빗상점 사장님</h2>
+  <p>비밀번호 4자리를 입력해 주세요</p>
+  <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')unlockAdmin()" />
+  <button class="pin-btn" onclick="unlockAdmin()">들어가기</button>
+</div>
+
+<div id="app" class="wrap" style="display:none;">
+  <div class="top">
+    <div>
+      <h1>🐰 벨래빗상점 대시보드</h1>
+      <div class="sub" id="lastSync">불러오는 중...</div>
+    </div>
+    <button class="refresh-btn" onclick="loadOverview()">↻ 새로고침</button>
+  </div>
+
+  <div id="warnBox" class="banner" style="display:none; margin-top:12px;"></div>
+
+  <div class="kpis">
+    <div class="kpi sage">
+      <div class="lbl">입금 완료 총수입</div>
+      <div class="val" id="kpiTotalPaid">0원</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">오늘 매출 (입금완료)</div>
+      <div class="val" id="kpiTodayPaid">0원</div>
+    </div>
+    <div class="kpi amber">
+      <div class="lbl">입금 확인 대기</div>
+      <div class="val" id="kpiWaitCnt">0건</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">전체 주문 / 회원</div>
+      <div class="val" id="kpiOrdMem">0 / 0</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabOrders" onclick="switchTab('orders')">입금 확인</button>
+    <button class="tab" id="tabStock" onclick="switchTab('stock')">실시간 재고</button>
+    <button class="tab" id="tabMembers" onclick="switchTab('members')">회원·도장판</button>
+  </div>
+
+  <div id="viewOrders">
+    <div class="filter-row">
+      <button class="chip active" id="fltAll" onclick="setOrderFilter('all')">전체</button>
+      <button class="chip" id="fltWait" onclick="setOrderFilter('wait')">확인 대기</button>
+      <button class="chip" id="fltPaid" onclick="setOrderFilter('paid')">입금 완료</button>
+      <button class="chip" id="fltCancel" onclick="setOrderFilter('cancel')">취소됨</button>
+    </div>
+    <div id="ordersList"></div>
+  </div>
+
+  <div id="viewStock" style="display:none;">
+    <div class="filter-row">
+      <button class="chip active" id="sfltAll" onclick="setStockFilter('all')">전체</button>
+      <button class="chip" id="sfltLow" onclick="setStockFilter('low')">품절·부족 (5개↓)</button>
+    </div>
+    <div id="stockList"></div>
+  </div>
+
+  <div id="viewMembers" style="display:none;">
+    <div id="membersList"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbwObBLeIA_iKYhY-_RdCyCILMxEaoykbCKBdfGi8oVL0-6YSm_O8eN_zIisrpKtTgKO/exec";
+let ADMIN_PIN = "";
+let DATA = { orders: [], products: [], members: [], summary: {} };
+let curTab = "orders";
+let ordFilter = "all";
+let stockFilter = "all";
+let stockEdits = {};
+
+function fmt(n) { return Number(n || 0).toLocaleString("ko-KR") + "원"; }
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.display = "block";
+  clearTimeout(window.__t); window.__t = setTimeout(() => t.style.display = "none", 2600);
+}
+function maskPhone(p) {
+  const s = String(p || "").replace(/\D/g, "");
+  if (s.length === 11) return s.slice(0,3) + "-****-" + s.slice(7);
+  if (s.length === 10) return "0" + s.slice(0,2) + "-****-" + s.slice(6);
+  return s || "-";
+}
+
+async function unlockAdmin() {
+  const pin = document.getElementById("pinInput").value.trim();
+  if (pin.length !== 4) { toast("비밀번호 4자리를 입력해 주세요."); return; }
+  ADMIN_PIN = pin;
+  const ok = await loadOverview(true);
+  if (ok) {
+    document.getElementById("pinScreen").style.display = "none";
+    document.getElementById("app").style.display = "block";
+  }
+}
+
+async function loadOverview(isUnlock) {
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "admin_overview", pin: ADMIN_PIN })
+    });
+    const d = await res.json();
+    if (!d.ok) {
+      if (d.error === "unknown_action") {
+        document.getElementById("pinScreen").style.display = "none";
+        document.getElementById("app").style.display = "block";
+        const wb = document.getElementById("warnBox");
+        wb.style.display = "block";
+        wb.innerHTML = "<strong>거의 다 됐어요!</strong><br/>구글 시트 <b>Apps Script</b>에 최신 <b>Code.gs</b>를 한 번만 새 버전으로 재배포하면 모든 실시간 데이터가 예쁘게 뜹니다!";
+        return false;
+      }
+      toast(d.error || "비밀번호가 맞지 않아요.");
+      if (isUnlock) ADMIN_PIN = "";
+      return false;
+    }
+    document.getElementById("warnBox").style.display = "none";
+    DATA = d;
+    stockEdits = {};
+    const now = new Date();
+    document.getElementById("lastSync").textContent = "방금 업데이트 · " + now.toTimeString().slice(0,5);
+    renderKPIs();
+    renderOrders();
+    renderStock();
+    renderMembers();
+    return true;
+  } catch (e) {
+    toast("불러오지 못했어요. 인터넷 상태를 확인해 주세요.");
+    return false;
+  }
+}
+
+function renderKPIs() {
+  const s = DATA.summary || {};
+  document.getElementById("kpiTotalPaid").textContent = fmt(s.totalPaid || 0);
+  document.getElementById("kpiTodayPaid").textContent = fmt(s.todayPaid || 0);
+  document.getElementById("kpiWaitCnt").textContent = Number(s.waitCount || 0) + "건";
+  document.getElementById("kpiOrdMem").textContent = `${Number(s.orderCount || 0)}건 / ${Number(s.memberCount || 0)}명`;
+}
+
+function switchTab(t) {
+  curTab = t;
+  document.getElementById("viewOrders").style.display = t === "orders" ? "block" : "none";
+  document.getElementById("viewStock").style.display = t === "stock" ? "block" : "none";
+  document.getElementById("viewMembers").style.display = t === "members" ? "block" : "none";
+  document.getElementById("tabOrders").classList.toggle("active", t === "orders");
+  document.getElementById("tabStock").classList.toggle("active", t === "stock");
+  document.getElementById("tabMembers").classList.toggle("active", t === "members");
+}
+
+function setOrderFilter(f) {
+  ordFilter = f;
+  ["All","Wait","Paid","Cancel"].forEach(k => {
+    document.getElementById("flt"+k).classList.toggle("active", f === k.toLowerCase());
+  });
+  renderOrders();
+}
+
+function renderOrders() {
+  let list = (DATA.orders || []).slice();
+  if (ordFilter === "wait") list = list.filter(o => o.depositStatus === "입금확인대기");
+  else if (ordFilter === "paid") list = list.filter(o => o.depositStatus === "입금완료");
+  else if (ordFilter === "cancel") list = list.filter(o => o.depositStatus === "취소됨");
+
+  const el = document.getElementById("ordersList");
+  if (!list.length) {
+    el.innerHTML = `<div class="empty">해당하는 주문이 아직 없어요!</div>`;
+    return;
+  }
+  el.innerHTML = list.map(o => {
+    const isPaid = o.depositStatus === "입금완료";
+    const isCancel = o.depositStatus === "취소됨";
+    const cls = isPaid ? "paid" : (isCancel ? "cancel" : "wait");
+    const ship = o.fulfillment === "택배" && o.shipAddr ? `<br/>배송: ${o.shipName || ""} ${o.shipPhone || ""} · ${o.shipAddr}` : "";
+    const cash = o.cashType && o.cashType !== "미신청" ? `<br/>현금영수증: ${o.cashType} ${o.cashNum || ""}` : "";
+    return `
+      <div class="card">
+        <div class="row-between">
+          <span class="ord-no">${o.orderNo}</span>
+          <span class="badge ${cls}">${o.depositStatus || "입금확인대기"}${o.stampStatus === "적립완료" ? " · 도장적립" : ""}</span>
+        </div>
+        <div class="ord-meta">${o.time || ""} · <b>${o.fulfillment || "매장"}</b> · 입금자: <b>${o.depositor || "-"}</b>${ship}${cash}</div>
+        <div class="ord-items">${o.itemsText || "-"}</div>
+        <div class="row-between">
+          <div class="ord-amt">${fmt(o.finalTotal)}</div>
+          ${o.ytHandle ? `<span style="font-size:11.5px; color:#b3516c; font-weight:800;">유튜브 ${o.ytHandle}</span>` : ""}
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-ok" ${isPaid || isCancel ? "disabled" : ""} onclick="confirmDeposit('${o.orderNo}')">${isPaid ? "✓ 입금 완료됨" : "✓ 입금 완료"}</button>
+          <button class="btn btn-cancel" ${isCancel ? "disabled" : ""} onclick="cancelOrderAdmin('${o.orderNo}')">${isCancel ? "취소됨" : "주문 취소"}</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+async function confirmDeposit(orderNo) {
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "admin_confirm_deposit", pin: ADMIN_PIN, orderNo })
+    });
+    const d = await res.json();
+    if (!d.ok) { toast(d.error || "처리에 실패했어요."); return; }
+    toast(d.addedStamps > 0 ? `✓ 입금 완료! 도장 +${d.addedStamps}개 자동 적립!` : "✓ 입금 완료 처리했어요!");
+    await loadOverview();
+  } catch (e) { toast("네트워크 오류예요."); }
+}
+
+async function cancelOrderAdmin(orderNo) {
+  if (!confirm(`주문 ${orderNo}을(를) 취소하고 재고를 복구할까요?`)) return;
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "cancel_order", orderNo })
+    });
+    const d = await res.json();
+    if (!d.ok) { toast(d.error || "취소에 실패했어요."); return; }
+    toast(`주문 ${orderNo} 취소 · 재고 복구 완료!`);
+    await loadOverview();
+  } catch (e) { toast("네트워크 오류예요."); }
+}
+
+function setStockFilter(f) {
+  stockFilter = f;
+  document.getElementById("sfltAll").classList.toggle("active", f === "all");
+  document.getElementById("sfltLow").classList.toggle("active", f === "low");
+  renderStock();
+}
+
+function adjStock(id, delta, cur) {
+  const base = stockEdits[id] !== undefined ? stockEdits[id] : Number(cur || 0);
+  stockEdits[id] = Math.max(0, base + delta);
+  const el = document.getElementById("snum_" + id);
+  if (el) el.textContent = stockEdits[id];
+}
+
+async function saveStock(id, cur) {
+  const val = stockEdits[id] !== undefined ? stockEdits[id] : Number(cur || 0);
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "admin_update_stock", pin: ADMIN_PIN, id, stock: val })
+    });
+    const d = await res.json();
+    if (!d.ok) { toast(d.error || "재고 저장 실패"); return; }
+    toast(`재고를 ${val}개로 저장했어요!`);
+    await loadOverview();
+  } catch (e) { toast("네트워크 오류예요."); }
+}
+
+function renderStock() {
+  let list = (DATA.products || []).slice();
+  if (stockFilter === "low") list = list.filter(p => Number(p.stock || 0) <= 5);
+  const el = document.getElementById("stockList");
+  if (!list.length) {
+    el.innerHTML = `<div class="empty">부족한 상품이 없어요! 👍</div>`;
+    return;
+  }
+  el.innerHTML = list.map(p => {
+    const st = stockEdits[p.id] !== undefined ? stockEdits[p.id] : Number(p.stock || 0);
+    const b = st <= 0 ? `<span class="badge sold">품절</span>` : (st <= 5 ? `<span class="badge low">부족</span>` : "");
+    return `
+      <div class="card">
+        <div class="row-between">
+          <div style="min-width:0;">
+            <div style="font-size:13.5px; font-weight:900;">${p.name} ${b}</div>
+            <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${p.cat || ""} · ${fmt(p.price)}${p.ownerOnly ? " · 사장님전용" : ""}</div>
+          </div>
+          <div class="stock-ctrl">
+            <button class="btn-mini" onclick="adjStock('${p.id}', -1, ${p.stock})">−</button>
+            <span class="stock-num" id="snum_${p.id}">${st}</span>
+            <button class="btn-mini" onclick="adjStock('${p.id}', 1, ${p.stock})">+</button>
+            <button class="btn-save" onclick="saveStock('${p.id}', ${p.stock})">저장</button>
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+async function adjStamp(phone, delta) {
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "admin_update_stamp", pin: ADMIN_PIN, phone, delta })
+    });
+    const d = await res.json();
+    if (!d.ok) { toast(d.error || "도장 변경 실패"); return; }
+    toast(`도장을 ${d.stamps}개로 바꿨어요!`);
+    await loadOverview();
+  } catch (e) { toast("네트워크 오류예요."); }
+}
+
+function renderMembers() {
+  const list = DATA.members || [];
+  const el = document.getElementById("membersList");
+  if (!list.length) {
+    el.innerHTML = `<div class="empty">아직 가입한 회원이 없어요!</div>`;
+    return;
+  }
+  el.innerHTML = list.map(m => `
+    <div class="card">
+      <div class="row-between">
+        <div>
+          <div style="font-size:14.5px; font-weight:900;">${m.name || "회원"} <span style="font-size:11.5px; font-weight:700; color:var(--muted);">(${maskPhone(m.phone)})</span></div>
+          <div style="font-size:12px; color:var(--muted); margin-top:3px;">가입: ${m.joinedAt || "-"} · 유튜브할인: ${m.ytUsed || "N"}</div>
+        </div>
+        <div class="stock-ctrl">
+          <button class="btn-mini" onclick="adjStamp('${m.phone}', -1)">−</button>
+          <span class="stock-num" style="color:var(--sage-dark);">🍀${m.stamps || 0}</span>
+          <button class="btn-mini" onclick="adjStamp('${m.phone}', 1)">+</button>
+        </div>
+      </div>
+    </div>`).join("");
+}
+</script>
+</body>
+</html>

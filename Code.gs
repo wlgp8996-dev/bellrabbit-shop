@@ -323,6 +323,148 @@ function doPost(e) {
       return jsonOut({ ok: true, orderNo: orderNo, status: "취소됨" });
     }
 
+    if (action === "admin_overview") {
+      if (String(body.pin || "") !== "0406") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
+      const ss = getSpreadsheet();
+      const todayStr = Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd");
+
+      const oRows = ss.getSheetByName(TAB_ORDERS).getDataRange().getValues();
+      const orders = [];
+      let totalPaid = 0, todayPaid = 0, waitCount = 0;
+      for (let i = oRows.length - 1; i >= 1; i--) {
+        const r = oRows[i];
+        if (!r[0]) continue;
+        const amt = Number(r[14] || r[9] || 0);
+        const dep = String(r[17] || "입금확인대기");
+        const t = String(r[1] || "");
+        if (dep === "입금완료") {
+          totalPaid += amt;
+          if (t.indexOf(todayStr) === 0) todayPaid += amt;
+        } else if (dep === "입금확인대기") {
+          waitCount++;
+        }
+        orders.push({
+          orderNo: String(r[0] || ""),
+          time: t,
+          fulfillment: String(r[2] || "매장"),
+          depositor: String(r[3] || ""),
+          phone: normPhone(r[4] || ""),
+          shipName: String(r[5] || ""),
+          shipPhone: String(r[6] || ""),
+          shipAddr: String(r[7] || ""),
+          itemsText: String(r[8] || ""),
+          ytHandle: String(r[12] || ""),
+          deliveryFee: Number(r[13] || 0),
+          finalTotal: amt,
+          cashType: String(r[15] || "미신청"),
+          cashNum: String(r[16] || ""),
+          depositStatus: dep,
+          stampStatus: String(r[18] || "확인대기")
+        });
+      }
+
+      const pRows = ss.getSheetByName(TAB_PRODUCTS).getDataRange().getValues();
+      const products = [];
+      for (let i = 1; i < pRows.length; i++) {
+        if (!pRows[i][0]) continue;
+        products.push({
+          id: String(pRows[i][0]),
+          name: String(pRows[i][1] || ""),
+          cat: String(pRows[i][2] || ""),
+          price: Number(pRows[i][3] || 0),
+          stock: Number(pRows[i][4] || 0),
+          ownerOnly: String(pRows[i][6] || "").toUpperCase() === "Y"
+        });
+      }
+
+      const mRows = ss.getSheetByName(TAB_MEMBERS).getDataRange().getValues();
+      const members = [];
+      for (let i = 1; i < mRows.length; i++) {
+        if (!mRows[i][0]) continue;
+        members.push({
+          phone: normPhone(mRows[i][0]),
+          name: String(mRows[i][3] || ""),
+          stamps: Number(mRows[i][4] || 0),
+          used5: String(mRows[i][5] || "N"),
+          used10: String(mRows[i][6] || "N"),
+          ytUsed: String(mRows[i][7] || "N"),
+          joinedAt: String(mRows[i][8] || "")
+        });
+      }
+
+      return jsonOut({
+        ok: true,
+        summary: { totalPaid: totalPaid, todayPaid: todayPaid, waitCount: waitCount, orderCount: orders.length, memberCount: members.length },
+        orders: orders,
+        products: products,
+        members: members
+      });
+    }
+
+    if (action === "admin_confirm_deposit") {
+      if (String(body.pin || "") !== "0406") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
+      const orderNo = String(body.orderNo || "").trim();
+      const ss = getSpreadsheet();
+      const oSh = ss.getSheetByName(TAB_ORDERS);
+      const oRows = oSh.getDataRange().getValues();
+      let foundRow = -1, rowData = null;
+      for (let i = 1; i < oRows.length; i++) {
+        if (String(oRows[i][0] || "").trim() === orderNo) { foundRow = i + 1; rowData = oRows[i]; break; }
+      }
+      if (foundRow === -1) return jsonOut({ ok: false, error: "주문을 찾지 못했어요." });
+      const prevStamp = String(rowData[18] || "");
+      oSh.getRange(foundRow, 18).setValue("입금완료");
+
+      const memPhone = normPhone(rowData[4] || "");
+      const baseAmt = Math.max(0, Number(rowData[14] || rowData[9] || 0) - Number(rowData[13] || 0));
+      const addSt = Math.floor(baseAmt / 5000);
+      let added = 0;
+      if (prevStamp !== "적립완료" && memPhone && addSt > 0) {
+        const mSh = ss.getSheetByName(TAB_MEMBERS);
+        const mRows = mSh.getDataRange().getValues();
+        for (let i = 1; i < mRows.length; i++) {
+          if (normPhone(mRows[i][0] || "") === memPhone) {
+            mSh.getRange(i + 1, 5).setValue(Number(mRows[i][4] || 0) + addSt);
+            oSh.getRange(foundRow, 19).setValue("적립완료");
+            added = addSt;
+            break;
+          }
+        }
+      }
+      return jsonOut({ ok: true, orderNo: orderNo, addedStamps: added });
+    }
+
+    if (action === "admin_update_stock") {
+      if (String(body.pin || "") !== "0406") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
+      const id = String(body.id || "").trim();
+      const stock = Math.max(0, Number(body.stock || 0));
+      const pSh = getSpreadsheet().getSheetByName(TAB_PRODUCTS);
+      const pRows = pSh.getDataRange().getValues();
+      for (let i = 1; i < pRows.length; i++) {
+        if (String(pRows[i][0] || "").trim() === id) {
+          pSh.getRange(i + 1, 5).setValue(stock);
+          return jsonOut({ ok: true, id: id, stock: stock });
+        }
+      }
+      return jsonOut({ ok: false, error: "상품을 찾지 못했어요." });
+    }
+
+    if (action === "admin_update_stamp") {
+      if (String(body.pin || "") !== "0406") return jsonOut({ ok: false, error: "비밀번호가 맞지 않아요." });
+      const phone = normPhone(body.phone || "");
+      const delta = Number(body.delta || 0);
+      const mSh = getSpreadsheet().getSheetByName(TAB_MEMBERS);
+      const mRows = mSh.getDataRange().getValues();
+      for (let i = 1; i < mRows.length; i++) {
+        if (normPhone(mRows[i][0] || "") === phone) {
+          const next = Math.max(0, Number(mRows[i][4] || 0) + delta);
+          mSh.getRange(i + 1, 5).setValue(next);
+          return jsonOut({ ok: true, phone: phone, stamps: next });
+        }
+      }
+      return jsonOut({ ok: false, error: "회원을 찾지 못했어요." });
+    }
+
     return jsonOut({ ok: false, error: "unknown_action" });
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
