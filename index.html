@@ -649,24 +649,24 @@ function resetIdleTimer() {
   hideIdleWarn();
   idleWarnTimer = setTimeout(() => {
     if (!hasUnsavedCustomerState()) return;
-    let left = 15;
+    let left = 20;
     const w = document.getElementById("idleWarn");
     if (w) {
-      w.textContent = `${left}초 후 처음 화면으로 돌아갑니다 (화면 터치 시 취소)`;
+      w.textContent = `곧 처음 화면으로 돌아갑니다 · ${left}초 남음 (화면 터치 시 취소)`;
       w.classList.add("show");
     }
     idleCountTimer = setInterval(() => {
       left -= 1;
       if (left <= 0) { hideIdleWarn(); return; }
-      if (w) w.textContent = `${left}초 후 처음 화면으로 돌아갑니다 (화면 터치 시 취소)`;
+      if (w) w.textContent = `곧 처음 화면으로 돌아갑니다 · ${left}초 남음 (화면 터치 시 취소)`;
     }, 1000);
-  }, 1785000);
+  }, 280000);
   idleTimer = setTimeout(() => {
     hideIdleWarn();
     if (hasUnsavedCustomerState()) {
-      resetCustomer("장시간 조작이 없어 개인정보와 장바구니를 초기화했어요.");
+      resetCustomer("5분간 조작이 없어 장바구니와 개인정보를 초기화했어요.");
     }
-  }, 1800000);
+  }, 300000);
 }
 ["touchstart","mousedown","keydown","input","click"].forEach(ev => document.addEventListener(ev, resetIdleTimer, { passive: true }));
 
@@ -942,15 +942,7 @@ async function completeOrder() {
       })
     }).then(r => r.json()).catch(() => ({ ok:false, error:"서버 연결 오류" }));
     if (!res.ok) {
-      const earnedStamps = Math.floor(Math.max(0, Number(t.finalTotal || 0) - Number(t.deliveryFee || 0)) / 5000);
-  depositConfirmed = true;
-  updateDepositConfirmUI();
-  if (currentMember && earnedStamps > 0) {
-    currentMember.stamps = Math.min(10, Number(currentMember.stamps || 0) + earnedStamps);
-    renderStamps();
-    toast(`입금 완료! 도장 +${earnedStamps}개 찍었어요! (입금 확인 후 최종 확정)`);
-  }
-  btn.disabled = false; btn.textContent = "입금 완료! 영수증 받기";
+      btn.disabled = false; btn.textContent = "구매 · 입금 완료! 영수증 받기";
       toast(res.error || "주문 저장 실패"); return;
     }
     orderNo = res.orderNo; nowText = res.time;
@@ -1029,9 +1021,11 @@ async function completeOrder() {
     </div>`;
 
   // Wipe personal info immediately
-  ["depositorName","shipName","shipPhone","shipAddr","cashNum"].forEach(id => document.getElementById(id).value = "");
+  ["depositorName","shipName","shipPhone","shipAddr","cashNum","authPin","authPin2"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
   document.getElementById("ytHandle").value = "@";
   document.getElementById("cashType").value = "미신청";
+  depositConfirmed = false; currentOrderNo = "";
+  updateDepositConfirmUI();
   onCashTypeChange();
   cart = {}; renderGrid(); renderCart();
   closeModal("checkoutModal");
@@ -1040,7 +1034,8 @@ async function completeOrder() {
 
 function resetCustomer(msg) {
   document.querySelectorAll(".modal-bg.open").forEach(m => m.classList.remove("open"));
-  cart = {}; fulfillment = "매장"; currentOrderNo = "";
+  cart = {}; fulfillment = "매장"; currentOrderNo = ""; depositConfirmed = false;
+  updateDepositConfirmUI();
   ["depositorName","shipName","shipPhone","shipAddr","cashNum","authPin","authPin2"].forEach(id => { const el=document.getElementById(id); if(el) el.value=""; });
   document.getElementById("ytHandle").value = "@";
   document.getElementById("cashType").value = "미신청";
