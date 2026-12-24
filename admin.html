@@ -227,7 +227,7 @@ function maskPhone(p) {
 
 async function unlockAdmin() {
   const pin = document.getElementById("pinInput").value.trim();
-  if (pin.length !== 4) { toast("비밀번호 6자리를 입력해 주세요."); return; }
+  if (pin.length !== 6) { toast("비밀번호 6자리를 입력해 주세요."); return; }
   ADMIN_PIN = pin;
   const ok = await loadOverview(true);
   if (ok) {
