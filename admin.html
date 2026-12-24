@@ -155,6 +155,15 @@
   border-radius: 9px; padding: 4px 9px; font-size: 11px; font-weight: 800; cursor: pointer;
 }
 
+
+.sel-bar {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  background:#fff; border:1px solid var(--line); border-radius:12px;
+  padding:8px 12px; margin-bottom:10px; font-size:12.5px; font-weight:800; color:var(--ink);
+}
+.sel-lbl { display:flex; align-items:center; gap:7px; cursor:pointer; }
+.ord-chk { width:18px; height:18px; accent-color:#3d5342; cursor:pointer; flex-shrink:0; }
+
 </style>
 </head>
 <body>
@@ -239,6 +248,7 @@ let curTab = "orders";
 let ordFilter = "all";
 let stockFilter = "all";
 let stockEdits = {};
+let selectedOrders = new Set();
 
 function fmt(n) { return Number(n || 0).toLocaleString("ko-KR") + "원"; }
 function toast(msg) {
@@ -302,6 +312,7 @@ async function loadOverview(isUnlock) {
     document.getElementById("warnBox").style.display = "none";
     DATA = d;
     stockEdits = {};
+    selectedOrders.clear();
     const now = new Date();
     document.getElementById("lastSync").textContent = "방금 업데이트 · " + now.toTimeString().slice(0,5);
     renderKPIs();
@@ -336,6 +347,7 @@ function switchTab(t) {
 
 function setOrderFilter(f) {
   ordFilter = f;
+  selectedOrders.clear();
   ["All","Wait","Paid","Cancel"].forEach(k => {
     document.getElementById("flt"+k).classList.toggle("active", f === k.toLowerCase());
   });
@@ -363,10 +375,17 @@ function renderOrders() {
     el.innerHTML = `<div class="empty">${ordFilter === "cancel" ? "취소된 주문이 없어요! 👍" : "해당하는 주문이 아직 없어요!"}</div>`;
     return;
   }
+  const allChecked = list.length > 0 && list.every(o => selectedOrders.has(o.orderNo));
+  const selCnt = list.filter(o => selectedOrders.has(o.orderNo)).length;
+  const selBar =
+    `<div class="sel-bar">` +
+      `<label class="sel-lbl"><input type="checkbox" class="ord-chk" ${allChecked ? "checked" : ""} onchange="toggleSelectAllVisible(this.checked)" /> 전체 선택 (${list.length}건)</label>` +
+      `<button type="button" class="btn btn-cancel" style="padding:6px 11px; font-size:12px;" ${selCnt ? "" : "disabled"} onclick="deleteSelectedOrders()">선택 삭제${selCnt ? " (" + selCnt + "건)" : ""}</button>` +
+    `</div>`;
   const clearAllBar = ordFilter === "cancel"
     ? `<button class="btn btn-cancel" style="width:100%; margin-bottom:10px; border:1.5px solid #f0c2cc;" onclick="clearAllCancelled()">구매 취소 목록 전체 비우기 (${list.length}건)</button>`
     : "";
-  el.innerHTML = clearAllBar + list.map(o => {
+  el.innerHTML = selBar + clearAllBar + list.map(o => {
     const isPaid = o.depositStatus === "입금완료";
     const isCancel = o.depositStatus === "취소됨";
     const cls = isPaid ? "paid" : (isCancel ? "cancel" : "wait");
@@ -377,7 +396,7 @@ function renderOrders() {
     return `
       <div class="card">
         <div class="row-between">
-          <span class="ord-no">${o.orderNo}</span>
+          <label class="sel-lbl"><input type="checkbox" class="ord-chk" ${selectedOrders.has(o.orderNo) ? "checked" : ""} onchange="toggleOrderSel('${o.orderNo}', this.checked)" /><span class="ord-no">${o.orderNo}</span></label>
           <span style="display:flex; gap:4px; align-items:center;">${o.cashType && o.cashType !== "미신청" && !isCancel ? `<span class="badge cash">🧾 현금영수증</span>` : ""}<span class="badge ${cls}">${o.depositStatus || "입금확인대기"}${o.stampStatus === "적립완료" ? " · 도장적립" : ""}</span></span>
         </div>
         <div class="ord-meta">${fmtTime(o.time)} · <b>${o.fulfillment || "매장"}</b> · 입금자: <b>${o.depositor || "-"}</b>${o.phone ? ` (${fmtPhoneFull(o.phone)})` : ""}${cash}</div>
@@ -636,6 +655,47 @@ function renderInsights() {
       '<button type="button" class="csv-btn" onclick="exportOrdersCsv()">📥 CSV</button>' +
     '</div>' +
     (top5.length ? top5.map(([nm, q], i) => '<div class="top-row"><span>' + (i+1) + '. ' + nm + '</span><b>' + q + '개</b></div>').join('') : '<div style="font-size:12px;color:#6e7570;">주문 데이터가 쌓이면 인기 TOP 5가 떠요!</div>');
+}
+
+
+function getVisibleOrderNos() {
+  const allOrders = DATA.orders || [];
+  let list = allOrders.slice();
+  if (ordFilter === "all") list = list.filter(o => o.depositStatus !== "취소됨");
+  else if (ordFilter === "wait") list = list.filter(o => o.depositStatus === "입금확인대기");
+  else if (ordFilter === "paid") list = list.filter(o => o.depositStatus === "입금완료");
+  else if (ordFilter === "cancel") list = list.filter(o => o.depositStatus === "취소됨");
+  const oq = (document.getElementById("ordSearch")?.value || "").trim().toLowerCase();
+  if (oq) list = list.filter(o => (o.orderNo + " " + o.depositor + " " + o.phone + " " + o.itemsText + " " + o.shipName + " " + o.shipAddr).toLowerCase().includes(oq));
+  return list.map(o => o.orderNo);
+}
+function toggleOrderSel(orderNo, checked) {
+  if (checked) selectedOrders.add(orderNo); else selectedOrders.delete(orderNo);
+  renderOrders();
+}
+function toggleSelectAllVisible(checked) {
+  getVisibleOrderNos().forEach(no => {
+    if (checked) selectedOrders.add(no); else selectedOrders.delete(no);
+  });
+  renderOrders();
+}
+async function deleteSelectedOrders() {
+  const nos = Array.from(selectedOrders);
+  if (!nos.length) return;
+  if (!confirm("선택한 주문 " + nos.length + "건을 구글 시트에서 바로 삭제할까요? (취소 전 주문은 재고 자동 복구!)")) return;
+  let okCnt = 0;
+  for (const orderNo of nos) {
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "admin_delete_order", pin: ADMIN_PIN, orderNo })
+      });
+      const d = await res.json();
+      if (d && d.ok) okCnt++;
+    } catch (e) {}
+  }
+  toast("선택한 주문 " + okCnt + "건 삭제 완료!");
+  await loadOverview();
 }
 
 </script>
