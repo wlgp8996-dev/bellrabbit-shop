@@ -278,6 +278,16 @@ body.modal-open #mobileBar { display:none !important; }
 }
 #submitOrderBtn:active { transform:scale(0.98); }
 
+
+/* === Added: sticky always-visible purchase button in checkoutModal === */
+.checkout-sticky-cta {
+  position:sticky; bottom:-18px; left:0; right:0; z-index:20;
+  background:linear-gradient(to top, var(--cream) 78%, rgba(255,253,248,0));
+  padding:14px 0 calc(16px + env(safe-area-inset-bottom));
+  margin:8px 0 -18px;
+}
+#checkoutModal .modal { padding-bottom:18px; }
+
 </style>
 </head>
 <body>
@@ -451,9 +461,11 @@ body.modal-open #mobileBar { display:none !important; }
       </label>
       <button type="button" onclick="clearSavedCustomer()" style="border:0; background:none; color:#c84b61; font-size:11.5px; font-weight:700; cursor:pointer; text-decoration:underline;">저장 지우기</button>
     </div>
-    <button class="btn-main btn-pink" type="button" id="submitOrderBtn" onclick="completeOrder()">
-      입금 완료! 영수증 받기
-    </button>
+    <div class="checkout-sticky-cta">
+      <button class="btn-main btn-pink" type="button" id="submitOrderBtn" onclick="completeOrder()">
+        구매 · 입금 완료! 영수증 받기
+      </button>
+    </div>
   </div>
 </div>
 
@@ -903,7 +915,7 @@ async function completeOrder() {
       })
     }).then(r => r.json()).catch(() => ({ ok:false, error:"서버 연결 오류" }));
     if (!res.ok) {
-      btn.disabled = false; btn.textContent = "입금 완료! 영수증 받기";
+      btn.disabled = false; btn.textContent = "구매 · 입금 완료! 영수증 받기";
       toast(res.error || "주문 저장 실패"); return;
     }
     orderNo = res.orderNo; nowText = res.time;
