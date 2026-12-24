@@ -300,6 +300,11 @@ body.modal-open #mobileBar { display:none !important; }
 }
 .deposit-confirm-btn:active { transform:scale(0.98); }
 
+
+.ord-badge.paid { background:#dff3e6; color:#236c41; }
+.ord-btn.paydone { background:#2e7d4f; color:#fff; border-color:#2e7d4f; }
+.ord-btn.paywait { background:#fff3e3; color:#9c5700; border:1px solid #f0cfa1; }
+
 </style>
 </head>
 <body>
@@ -667,7 +672,9 @@ function resetIdleTimer() {
 
 function renderStamps() {
   const row = document.getElementById("cloverRow");
-  const st = currentMember ? Math.min(10, currentMember.stamps % 10 || (currentMember.stamps > 0 ? 10 : 0)) : 0;
+  const localSt = calcLocalConfirmedStamps();
+  const totalSt = currentMember ? Math.max(Number(currentMember.stamps || 0), localSt) : localSt;
+  const st = totalSt > 0 ? Math.min(10, totalSt % 10 || 10) : 0;
   let html = "";
   for (let i = 1; i <= 10; i++) {
     const cls = "clover" + (i <= st ? " on" : "") + (i === 5 || i === 10 ? " bonus" : "");
@@ -955,9 +962,10 @@ async function completeOrder() {
     });
   }
 
-  btn.disabled = false; btn.textContent = "이체 완료 · 영수증 보기";
-  
-  // Build PNG receipt preview
+  const earnedStamps = Math.floor(Math.max(0, Number(t.finalTotal || 0) - Number(t.deliveryFee || 0)) / 5000);
+  const isPaidNow = !!depositConfirmed;
+  btn.disabled = false; btn.textContent = "입금 완료! 영수증 받기";
+
   saveMyOrder({
     orderNo, fulfillment, nowText, depositor, cashType,
     shipName: (document.getElementById("shipName")?.value || "").trim(),
@@ -966,8 +974,14 @@ async function completeOrder() {
     items: t.items.map(it => ({ id: it.id, name: it.name, price: it.price, qty: it.qty, sub: it.sub })),
     rawTotal: t.rawTotal, bundleDisc: t.bundleDisc, ytDisc: t.ytDisc,
     deliveryFee: t.deliveryFee, finalTotal: t.finalTotal,
-    status: "입금 확인 대기"
+    depositConfirmed: isPaidNow,
+    earnedStamps: isPaidNow ? earnedStamps : 0,
+    status: isPaidNow ? "입금 완료" : "입금 확인 대기"
   });
+  if (isPaidNow && currentMember && earnedStamps > 0) {
+    currentMember.stamps = Math.max(Number(currentMember.stamps || 0) + earnedStamps, calcLocalConfirmedStamps());
+  }
+  renderStamps();
   try {
     if (document.getElementById("rememberCustomerChk")?.checked) {
       localStorage.setItem("br_saved_customer", JSON.stringify({
@@ -1246,6 +1260,9 @@ let editingOrderNo = "";
 let editingItems = [];
 let pendingCancelNo = "";
 
+function saveMyOrdersAll(list) {
+  try { localStorage.setItem(MY_ORDERS_KEY, JSON.stringify(list)); } catch (e) {}
+}
 function loadMyOrders() {
   try { return JSON.parse(localStorage.getItem(MY_ORDERS_KEY) || "[]"); }
   catch (e) { return []; }
@@ -1319,8 +1336,11 @@ function renderOrdersList() {
   }
   el.innerHTML = list.map(o => {
     const isCancel = o.status === "취소됨";
-    const isEdited = o.status === "변경됨";
-    const badgeCls = isCancel ? "cancelled" : (isEdited ? "edited" : "");
+    const isPaid = !isCancel && (o.depositConfirmed === true || o.status === "입금 완료");
+    const isEdited = !isCancel && !isPaid && o.status === "변경됨";
+    const badgeCls = isCancel ? "cancelled" : (isPaid ? "paid" : (isEdited ? "edited" : ""));
+    const badgeLabel = isCancel ? "취소됨" : (isPaid ? "✓ 입금 완료" : (o.status || "입금 확인 대기"));
+    const ordStamps = isPaid ? Math.floor(Math.max(0, Number(o.finalTotal || 0) - Number(o.deliveryFee || 0)) / 5000) : 0;
     const itemsTxt = (o.items || []).map(it => `${it.name} ×${it.qty} (${fmt(it.sub || it.price*it.qty)})`).join("<br/>");
     const shipTxt = o.fulfillment === "택배" && o.shipAddr ? `<br/>배송: ${o.shipName || ""} ${o.shipPhone || ""} · ${o.shipAddr}` : "";
     const confirmCancel = pendingCancelNo === o.orderNo;
@@ -1328,11 +1348,12 @@ function renderOrdersList() {
       <div class="ord-card">
         <div class="ord-head">
           <span class="ord-no">${o.orderNo}</span>
-          <span class="ord-badge ${badgeCls}">${o.status || "입금 확인 대기"}</span>
+          <span class="ord-badge ${badgeCls}">${badgeLabel}${ordStamps > 0 ? ` · 도장 +${ordStamps}` : ""}</span>
         </div>
         <div class="ord-meta">${o.nowText || ""} · ${o.fulfillment || "매장"} · 입금자: ${o.depositor || "-"}${shipTxt}</div>
         <div class="ord-items">${itemsTxt}</div>
         <div class="ord-total"><span>합계</span><span>${fmt(o.finalTotal)}</span></div>
+        ${!isCancel && !isPaid ? `<button type="button" class="ord-btn paywait" style="width:100%; margin-bottom:6px; font-weight:900;" onclick="markOrderDepositDone('${o.orderNo}')">입금 완료 표시하기 (도장 찍기)</button>` : ""}
         <div class="ord-btns">
           <button type="button" class="ord-btn" onclick="reopenReceipt('${o.orderNo}')">영수증</button>
           <button type="button" class="ord-btn edit" ${isCancel ? "disabled" : ""} onclick="openEditOrder('${o.orderNo}')">수정·변경</button>
@@ -1577,6 +1598,39 @@ function toggleDepositConfirm() {
     if (currentMember && st > 0) toast(`입금 완료 체크됨! 아래 영수증 받기를 누르면 도장 +${st}개가 찍혀요.`);
     else toast("입금 완료로 바뀌었어요! 아래 영수증 받기를 눌러 주세요.");
   }
+}
+
+
+function calcLocalConfirmedStamps() {
+  try {
+    const list = loadMyOrders() || [];
+    return list.reduce((sum, o) => {
+      if (o.status === "취소됨") return sum;
+      if (!o.depositConfirmed) return sum;
+      const base = Math.max(0, Number(o.finalTotal || 0) - Number(o.deliveryFee || 0));
+      return sum + Math.floor(base / 5000);
+    }, 0);
+  } catch (e) { return 0; }
+}
+function markOrderDepositDone(orderNo) {
+  const list = loadMyOrders();
+  const idx = list.findIndex(x => x.orderNo === orderNo);
+  if (idx === -1) return;
+  const o = list[idx];
+  if (o.status === "취소됨") { toast("취소된 주문은 입금 완료 처리할 수 없어요."); return; }
+  o.depositConfirmed = true;
+  o.status = "입금 완료";
+  const base = Math.max(0, Number(o.finalTotal || 0) - Number(o.deliveryFee || 0));
+  o.earnedStamps = Math.floor(base / 5000);
+  saveMyOrdersAll(list);
+  if (currentMember && o.earnedStamps > 0) {
+    currentMember.stamps = Math.max(Number(currentMember.stamps || 0), calcLocalConfirmedStamps());
+  }
+  renderStamps();
+  renderOrdersList();
+  toast(o.earnedStamps > 0
+    ? `✓ 입금 완료! 도장 +${o.earnedStamps}개 찍혔어요! (입금 확인 후 최종 확정)`
+    : "✓ 입금 완료 표시했어요!");
 }
 
 </script>
