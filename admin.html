@@ -131,6 +131,30 @@
     background: rgba(34,40,36,0.94); color: #fff; padding: 11px 16px; border-radius: 999px;
     font-size: 13px; font-weight: 700; display: none; z-index: 999; max-width: 90vw; text-align: center;
   }
+
+.search-box {
+  width: 100%; border: 1.5px solid var(--line); background: #fff; border-radius: 12px;
+  padding: 9px 12px; font-size: 13px; color: var(--ink); margin-bottom: 10px; outline: none;
+}
+.search-box:focus { border-color: var(--sage); }
+.mini-pill {
+  border: 1px solid #d7d3c8; background: #fff; color: var(--sage-dark);
+  border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 800; cursor: pointer;
+}
+.mini-pill:active { transform: scale(0.95); }
+.badge.cash { background: #ede9fe; color: #5b21b6; }
+.insight-card {
+  background: linear-gradient(180deg, #ffffff 0%, #f9fbf9 100%);
+  border: 1px solid #cfe0d3; border-radius: 16px; padding: 13px 14px; margin-bottom: 12px;
+}
+.insight-title { font-size: 12.5px; font-weight: 900; color: var(--sage-dark); margin-bottom: 8px; display:flex; justify-content:space-between; align-items:center; }
+.top-row { display:flex; justify-content:space-between; font-size:12px; padding:3px 0; border-bottom:1px dashed #e6ebe7; }
+.top-row:last-child { border-bottom:none; }
+.csv-btn {
+  border: 1px solid #cfe0d3; background: var(--sage-soft); color: var(--sage-dark);
+  border-radius: 9px; padding: 4px 9px; font-size: 11px; font-weight: 800; cursor: pointer;
+}
+
 </style>
 </head>
 <body>
@@ -179,6 +203,8 @@
   </div>
 
   <div id="viewOrders">
+    <div id="insightBox" class="insight-card" style="display:none;"></div>
+    <input id="ordSearch" class="search-box" placeholder="🔍 입금자명 · 전화번호 · 주문번호 · 상품명 검색" oninput="renderOrders()" />
     <div class="filter-row">
       <button class="chip active" id="fltAll" onclick="setOrderFilter('all')">전체</button>
       <button class="chip" id="fltWait" onclick="setOrderFilter('wait')">확인 대기</button>
@@ -189,6 +215,7 @@
   </div>
 
   <div id="viewStock" style="display:none;">
+    <input id="stockSearch" class="search-box" placeholder="🔍 상품명 · 카테고리 검색" oninput="renderStock()" />
     <div class="filter-row">
       <button class="chip active" id="sfltAll" onclick="setStockFilter('all')">전체</button>
       <button class="chip" id="sfltLow" onclick="setStockFilter('low')">품절·부족 (5개↓)</button>
@@ -197,6 +224,7 @@
   </div>
 
   <div id="viewMembers" style="display:none;">
+    <input id="memSearch" class="search-box" placeholder="🔍 회원 이름 · 전화번호 검색" oninput="renderMembers()" />
     <div id="membersList"></div>
   </div>
 </div>
@@ -277,6 +305,7 @@ async function loadOverview(isUnlock) {
     const now = new Date();
     document.getElementById("lastSync").textContent = "방금 업데이트 · " + now.toTimeString().slice(0,5);
     renderKPIs();
+    renderInsights();
     renderOrders();
     renderStock();
     renderMembers();
@@ -320,6 +349,8 @@ function renderOrders() {
   else if (ordFilter === "wait") list = list.filter(o => o.depositStatus === "입금확인대기");
   else if (ordFilter === "paid") list = list.filter(o => o.depositStatus === "입금완료");
   else if (ordFilter === "cancel") list = list.filter(o => o.depositStatus === "취소됨");
+  const oq = (document.getElementById("ordSearch")?.value || "").trim().toLowerCase();
+  if (oq) list = list.filter(o => `${o.orderNo} ${o.depositor} ${o.phone} ${o.itemsText} ${o.shipName} ${o.shipAddr}`.toLowerCase().includes(oq));
 
   const cancelChip = document.getElementById("fltCancel");
   if (cancelChip) {
@@ -340,14 +371,14 @@ function renderOrders() {
     const isCancel = o.depositStatus === "취소됨";
     const cls = isPaid ? "paid" : (isCancel ? "cancel" : "wait");
     const shipBox = o.fulfillment === "택배"
-      ? `<div style="margin-top:8px; background:#fff9ed; border:1px solid #f0dec0; border-radius:10px; padding:8px 10px; font-size:12px; line-height:1.5; color:#5a411a;"><b>🚚 택배 배송지</b><br/>${o.shipName || "-"} · ${o.shipPhone || "-"}<br/>${o.shipAddr || "주소 미입력"}</div>`
+      ? `<div style="margin-top:8px; background:#fff9ed; border:1px solid #f0dec0; border-radius:10px; padding:8px 10px; font-size:12px; line-height:1.5; color:#5a411a;"><div style="display:flex; justify-content:space-between; align-items:center;"><b>🚚 택배 배송지</b><button type="button" class="mini-pill" onclick="copyOrderShip('${o.orderNo}')">배송지 복사</button></div>${o.shipName || "-"} · ${o.shipPhone || "-"}<br/>${o.shipAddr || "주소 미입력"}</div>`
       : "";
     const cash = o.cashType && o.cashType !== "미신청" ? `<br/>현금영수증: ${o.cashType} ${o.cashNum || ""}` : "";
     return `
       <div class="card">
         <div class="row-between">
           <span class="ord-no">${o.orderNo}</span>
-          <span class="badge ${cls}">${o.depositStatus || "입금확인대기"}${o.stampStatus === "적립완료" ? " · 도장적립" : ""}</span>
+          <span style="display:flex; gap:4px; align-items:center;">${o.cashType && o.cashType !== "미신청" && !isCancel ? `<span class="badge cash">🧾 현금영수증</span>` : ""}<span class="badge ${cls}">${o.depositStatus || "입금확인대기"}${o.stampStatus === "적립완료" ? " · 도장적립" : ""}</span></span>
         </div>
         <div class="ord-meta">${fmtTime(o.time)} · <b>${o.fulfillment || "매장"}</b> · 입금자: <b>${o.depositor || "-"}</b>${o.phone ? ` (${fmtPhoneFull(o.phone)})` : ""}${cash}</div>
         <div class="ord-items">${o.itemsText || "-"}</div>
@@ -463,6 +494,8 @@ async function saveStock(id, cur) {
 function renderStock() {
   let list = (DATA.products || []).slice();
   if (stockFilter === "low") list = list.filter(p => Number(p.stock || 0) <= 5);
+  const sq = (document.getElementById("stockSearch")?.value || "").trim().toLowerCase();
+  if (sq) list = list.filter(p => `${p.name} ${p.cat}`.toLowerCase().includes(sq));
   const el = document.getElementById("stockList");
   if (!list.length) {
     el.innerHTML = `<div class="empty">부족한 상품이 없어요! 👍</div>`;
@@ -505,12 +538,15 @@ async function adjStamp(phone, delta) {
 function renderMembers() {
   const list = DATA.members || [];
   const orders = DATA.orders || [];
+  const mq = (document.getElementById("memSearch")?.value || "").trim().toLowerCase();
+  const filtered = mq ? list.filter(m => `${m.name} ${m.phone}`.toLowerCase().includes(mq)) : list;
   const el = document.getElementById("membersList");
+  if (!filtered.length) { el.innerHTML = `<div class="empty">일치하는 회원이 없어요.</div>`; return; }
   if (!list.length) {
     el.innerHTML = `<div class="empty">아직 가입한 회원이 없어요!</div>`;
     return;
   }
-  el.innerHTML = list.map(m => {
+  el.innerHTML = filtered.map(m => {
     const pNorm = String(m.phone || "").replace(/\D/g, "").replace(/^10/, "010");
     const lastShip = orders.find(o => {
       const op = String(o.phone || "").replace(/\D/g, "").replace(/^10/, "010");
@@ -523,7 +559,7 @@ function renderMembers() {
       <div class="card">
         <div class="row-between">
           <div>
-            <div style="font-size:14.5px; font-weight:900;">${m.name || "회원"} <span style="font-size:12px; font-weight:700; color:var(--sage-dark);">(${fmtPhoneFull(m.phone)})</span></div>
+            <div style="font-size:14.5px; font-weight:900;">${m.name || "회원"} <span style="font-size:12px; font-weight:700; color:var(--sage-dark);">(${fmtPhoneFull(m.phone)})</span> <button type="button" class="mini-pill" onclick="copyText('${fmtPhoneFull(m.phone)}', '번호')">복사</button></div>
             <div style="font-size:12px; color:var(--muted); margin-top:3px;">가입: ${fmtTime(m.joinedAt).slice(0,10) || "-"} · 유튜브할인: ${m.ytUsed || "N"}</div>
           </div>
           <div class="stock-ctrl">
@@ -536,6 +572,72 @@ function renderMembers() {
       </div>`;
   }).join("");
 }
+
+function copyOrderShip(orderNo) {
+  const o = (DATA.orders || []).find(x => x.orderNo === orderNo);
+  if (!o) return;
+  copyText([o.shipName || "", o.shipPhone || "", o.shipAddr || ""].filter(Boolean).join(" "), "배송지");
+}
+function copyText(txt, label) {
+  if (!txt) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => toast(label + " 복사했어요!")).catch(() => fallbackCopy(txt, label));
+  } else { fallbackCopy(txt, label); }
+}
+function fallbackCopy(txt, label) {
+  const ta = document.createElement("textarea");
+  ta.value = txt; document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); toast(label + " 복사했어요!"); } catch (e) { toast("복사에 실패했어요."); }
+  ta.remove();
+}
+function exportOrdersCsv() {
+  const orders = DATA.orders || [];
+  if (!orders.length) { toast("저장할 주문이 없어요."); return; }
+  const cols = ["주문번호","일시","수령방식","입금자명","전화번호","품목","최종결제액","배송수령인","배송연락처","배송주소","현금영수증","현금영수증번호","입금확인","도장적립여부"];
+  const esc = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const rows = [cols.map(esc).join(",")];
+  orders.forEach(o => {
+    rows.push([
+      o.orderNo, fmtTime(o.time), o.fulfillment, o.depositor, fmtPhoneFull(o.phone),
+      o.itemsText, o.finalTotal, o.shipName, o.shipPhone, o.shipAddr,
+      o.cashType, o.cashNum, o.depositStatus, o.stampStatus
+    ].map(esc).join(","));
+  });
+  const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "벨래빗상점_주문내역_" + new Date().toISOString().slice(0,10) + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  toast("CSV 엑셀 파일을 저장했어요!");
+}
+function renderInsights() {
+  const box = document.getElementById("insightBox");
+  if (!box) return;
+  const orders = (DATA.orders || []).filter(o => o.depositStatus !== "취소됨");
+  if (!orders.length) { box.style.display = "none"; return; }
+  const ym = new Date().toISOString().slice(0, 7);
+  let monthPaid = 0, cashNeed = 0;
+  const counts = {};
+  orders.forEach(o => {
+    const t = fmtTime(o.time);
+    if (o.depositStatus === "입금완료" && t.startsWith(ym)) monthPaid += Number(o.finalTotal || 0);
+    if (o.cashType && o.cashType !== "미신청" && o.depositStatus === "입금완료") cashNeed++;
+    String(o.itemsText || "").split(" / ").forEach(part => {
+      const m = part.match(/^(.+?)\s*x(\d+)$/);
+      if (m) counts[m[1].trim()] = (counts[m[1].trim()] || 0) + Number(m[2] || 0);
+    });
+  });
+  const top5 = Object.entries(counts).sort((a,b) => b[1]-a[1]).slice(0, 5);
+  box.style.display = "block";
+  box.innerHTML =
+    '<div class="insight-title">' +
+      '<span>🏆 이번 달 매출: ' + fmt(monthPaid) + (cashNeed > 0 ? ' · <span style="color:#5b21b6;">🧾 현금영수증 ' + cashNeed + '건</span>' : '') + '</span>' +
+      '<button type="button" class="csv-btn" onclick="exportOrdersCsv()">📥 CSV</button>' +
+    '</div>' +
+    (top5.length ? top5.map(([nm, q], i) => '<div class="top-row"><span>' + (i+1) + '. ' + nm + '</span><b>' + q + '개</b></div>').join('') : '<div style="font-size:12px;color:#6e7570;">주문 데이터가 쌓이면 인기 TOP 5가 떠요!</div>');
+}
+
 </script>
 </body>
 </html>
