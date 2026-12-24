@@ -90,6 +90,42 @@ function doGet(e) {
       products: readProducts()
     });
   }
+  if (action === "my_orders") {
+    const phone = normPhone(body.phone || "");
+    const pin = String(body.pin || "").trim();
+    if (!phone || !/^\d{6}$/.test(pin)) return jsonOut({ ok: false, error: "전화번호와 숫자 6자리를 입력해 주세요." });
+    const mRows = sheet(TAB_MEMBERS).getDataRange().getValues();
+    let okAuth = false;
+    for (let i = 1; i < mRows.length; i++) {
+      if (normPhone(mRows[i][0]) === phone) {
+        const salt = String(mRows[i][2] || "");
+        const expected = String(mRows[i][3] || "");
+        if (hashPin(pin, salt) === expected) okAuth = true;
+        break;
+      }
+    }
+    if (!okAuth) return jsonOut({ ok: false, error: "회원 정보가 맞지 않아요." });
+    const oRows = sheet(TAB_ORDERS).getDataRange().getValues();
+    const out = [];
+    for (let i = oRows.length - 1; i >= 1; i--) {
+      const r = oRows[i];
+      const rowPhone = normPhone(r[4] || "");
+      const rowCash = normPhone(r[8] || "");
+      if (rowPhone === phone || rowCash === phone) {
+        out.push({
+          orderNo: String(r[0] || ""),
+          time: String(r[1] || ""),
+          fulfillment: String(r[2] || "매장"),
+          depositor: String(r[3] || ""),
+          itemsText: String(r[6] || ""),
+          finalTotal: Number(r[7] || 0),
+          status: String(r[10] || "입금 확인 대기")
+        });
+      }
+    }
+    return jsonOut({ ok: true, orders: out });
+  }
+
   return jsonOut({ ok: false, error: "unknown_action" });
 }
 
