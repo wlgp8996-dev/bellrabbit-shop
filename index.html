@@ -417,6 +417,13 @@
       <div class="cash-notice">현금영수증은 사장님이 확인 후 발급해드립니다.</div>
     </div>
 
+    <div style="display:flex; align-items:center; justify-content:space-between; margin:6px 0 10px; font-size:12px; color:#5f7a64;">
+      <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700;">
+        <input type="checkbox" id="rememberCustomerChk" checked style="width:16px; height:16px;" />
+        다음에도 이 정보 바로 쓰기 (내 폰 전용)
+      </label>
+      <button type="button" onclick="clearSavedCustomer()" style="border:0; background:none; color:#c84b61; font-size:11.5px; font-weight:700; cursor:pointer; text-decoration:underline;">저장 지우기</button>
+    </div>
     <button class="btn-main btn-pink" type="button" id="submitOrderBtn" onclick="completeOrder()">
       이체 완료 · 영수증 보기
     </button>
@@ -589,13 +596,13 @@ function resetIdleTimer() {
       if (left <= 0) { hideIdleWarn(); return; }
       if (w) w.textContent = `${left}초 후 처음 화면으로 돌아갑니다 (화면 터치 시 취소)`;
     }, 1000);
-  }, 75000);
+  }, 1785000);
   idleTimer = setTimeout(() => {
     hideIdleWarn();
     if (hasUnsavedCustomerState()) {
       resetCustomer("장시간 조작이 없어 개인정보와 장바구니를 초기화했어요.");
     }
-  }, 90000);
+  }, 1800000);
 }
 ["touchstart","mousedown","keydown","input","click"].forEach(ev => document.addEventListener(ev, resetIdleTimer, { passive: true }));
 
@@ -778,7 +785,7 @@ function renderCart() {
 }
 
 function openCartModal() { if (!cartEntries().length) { toast("먼저 상품을 담아 주세요!"); return; } document.getElementById("cartModal").classList.add("open"); }
-function openAuthModal() { setAuthTab("login"); document.getElementById("authModal").classList.add("open"); }
+function openAuthModal() { restoreLastPhone(); setAuthTab("login"); document.getElementById("authModal").classList.add("open"); }
 function setAuthTab(tab) {
   authTab = tab;
   document.getElementById("tabLogin").classList.toggle("active", tab === "login");
@@ -801,7 +808,7 @@ async function submitAuth() {
     method: "POST", body: JSON.stringify({ action: authTab, phone, pin, name })
   }).then(r => r.json()).catch(() => ({ ok:false, error:"서버 연결 실패" }));
   if (!res.ok) { toast(res.error || "다시 확인해 주세요!"); return; }
-  currentMember = res.member; sessionAuth = { phone, pin };
+  currentMember = res.member; sessionAuth = { phone, pin }; try { localStorage.setItem("br_last_phone", phone); } catch(e){}
   document.getElementById("authPin").value = ""; document.getElementById("authPin2").value = "";
   renderStamps(); closeModal("authModal");
   toast(`${currentMember.name}님 환영해요!`);
@@ -823,7 +830,7 @@ function openCheckout() {
   document.getElementById("bankDisplay").textContent = SETTINGS.bank_number;
   document.getElementById("bankHolder").textContent = SETTINGS.bank_holder;
   onYtInput();
-  document.getElementById("checkoutModal").classList.add("open");
+  restoreSavedCustomer(); document.getElementById("checkoutModal").classList.add("open");
 }
 function onYtInput() {
   const t = calcTotals(document.getElementById("ytHandle").value);
@@ -894,6 +901,21 @@ async function completeOrder() {
     deliveryFee: t.deliveryFee, finalTotal: t.finalTotal,
     status: "입금 확인 대기"
   });
+  try {
+    if (document.getElementById("rememberCustomerChk")?.checked) {
+      localStorage.setItem("br_saved_customer", JSON.stringify({
+        depositorName: depositor,
+        shipName: (document.getElementById("shipName")?.value || "").trim(),
+        shipPhone: (document.getElementById("shipPhone")?.value || "").trim(),
+        shipAddr: (document.getElementById("shipAddr")?.value || "").trim(),
+        cashType: cashType,
+        cashNum: (document.getElementById("cashNum")?.value || "").trim(),
+        ytHandle: (document.getElementById("ytHandle")?.value || "@").trim()
+      }));
+    } else {
+      localStorage.removeItem("br_saved_customer");
+    }
+  } catch (e) {}
   LAST_RECEIPT_ORDER_NO = orderNo;
   try {
     LAST_RECEIPT_DATA_URL = buildReceiptImage({
@@ -1386,6 +1408,47 @@ function saveEditedOrder() {
   closeModal("editOrderModal");
   renderOrdersList();
   toast("주문을 수정했어요! 변경된 영수증도 바로 다시 저장할 수 있어요.");
+}
+
+
+function restoreSavedCustomer() {
+  try {
+    const raw = localStorage.getItem("br_saved_customer");
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    const set = (id, v) => { const el = document.getElementById(id); if (el && v && !el.value) el.value = v; };
+    set("depositorName", d.depositorName);
+    set("shipName", d.shipName);
+    set("shipPhone", d.shipPhone);
+    set("shipAddr", d.shipAddr);
+    if (d.cashType && document.getElementById("cashType")) {
+      document.getElementById("cashType").value = d.cashType;
+      if (typeof onCashTypeChange === "function") onCashTypeChange();
+    }
+    set("cashNum", d.cashNum);
+    if (d.ytHandle && d.ytHandle !== "@") {
+      const yt = document.getElementById("ytHandle");
+      if (yt && (!yt.value || yt.value === "@")) yt.value = d.ytHandle;
+    }
+  } catch (e) {}
+}
+function clearSavedCustomer() {
+  try {
+    localStorage.removeItem("br_saved_customer");
+    localStorage.removeItem("br_last_phone");
+  } catch (e) {}
+  ["depositorName","shipName","shipPhone","shipAddr","cashNum"].forEach(id => {
+    const el = document.getElementById(id); if (el) el.value = "";
+  });
+  const yt = document.getElementById("ytHandle"); if (yt) yt.value = "@";
+  toast("저장된 내 정보를 지웠어요!");
+}
+function restoreLastPhone() {
+  try {
+    const ph = localStorage.getItem("br_last_phone");
+    const el = document.getElementById("authPhone");
+    if (el && ph && !el.value) el.value = ph;
+  } catch (e) {}
 }
 
 </script>
