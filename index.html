@@ -665,8 +665,7 @@ const DEFAULT_PRODUCTS = [
   { id:"p16", name:"포장 대지/엽서 (큰)", cat:"스티커·포장", price:500, stock:50, emoji:"💌", hasDeal:true },
   { id:"p17", name:"포장 대지 양면 (미니)", cat:"스티커·포장", price:500, stock:50, emoji:"💌", hasDeal:true },
   { id:"p18", name:"방수스티커 (소)", cat:"스티커·포장", price:1500, stock:20, emoji:"🌈" },
-  { id:"p19", name:"방수스티커 (중1)", cat:"스티커·포장", price:2500, stock:20, emoji:"🌈" },
-  { id:"p20", name:"방수스티커 (중2)", cat:"스티커·포장", price:2500, stock:20, emoji:"🌈" },
+  { id:"p19", name:"방수스티커 (중)", cat:"스티커·포장", price:2500, stock:11, emoji:"🌈" },
   { id:"p21", name:"방수스티커 (대)", cat:"스티커·포장", price:2500, stock:20, emoji:"🌈" },
   { id:"p22", name:"산리오 롤스티커", cat:"스티커·포장", price:3000, stock:10, emoji:"🎀" },
   { id:"p23", name:"비즈 볼펜 꾸미기 (일반)", cat:"만들기체험", price:3900, stock:94, emoji:"💎" },
@@ -1427,7 +1426,6 @@ function calcOrderSummary(items, fulfillment, ytDisc) {
   const qtyBy = {};
   items.forEach(it => qtyBy[it.id] = (qtyBy[it.id] || 0) + Number(it.qty));
   if (qtyBy["p11"]) { const q = qtyBy["p11"]; bundleDisc += Math.floor(q/5)*5000 + Math.floor((q%5)/2)*1000; }
-  if (qtyBy["p20"]) { const q = qtyBy["p20"]; bundleDisc += Math.floor(q/10)*2000 + Math.floor((q%10)/3)*500; }
   const fee = fulfillment === "택배" ? (Number((typeof SETTINGS !== "undefined" && SETTINGS.delivery_fee) || 4000)) : 0;
   const finalTotal = Math.max(0, rawTotal - bundleDisc - Number(ytDisc || 0)) + fee;
   return { rawTotal, bundleDisc, ytDisc: Number(ytDisc || 0), deliveryFee: fee, finalTotal };
