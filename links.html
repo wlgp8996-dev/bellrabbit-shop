@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="theme-color" content="#FCF8EE" />
 <title>벨래빗상점 | 링크 모음</title>
-<meta name="description" content="주안역지하도상가 162호 벨래빗상점 — 셀프 계산대, 카카오채널 문의, 만들기 체험 예약, 스마트스토어" />
+<meta name="description" content="주안역지하도상가 162호 벨래빗상점 — 셀프 계산대, 카카오채널 문의, 유튜브, 만들기 체험 예약, 스마트스토어" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='58' fill='%23FCF8EE' stroke='%237B9E78' stroke-width='4'/%3E%3Cellipse cx='44' cy='36' rx='9' ry='20' transform='rotate(-10 44 36)' fill='%23FFFDF8' stroke='%234A392E' stroke-width='4'/%3E%3Cellipse cx='76' cy='36' rx='9' ry='20' transform='rotate(10 76 36)' fill='%23FFFDF8' stroke='%234A392E' stroke-width='4'/%3E%3Cellipse cx='60' cy='72' rx='30' ry='26' fill='%23FFFDF8' stroke='%234A392E' stroke-width='4'/%3E%3Ccircle cx='48' cy='70' r='3.5' fill='%233A2B22'/%3E%3Ccircle cx='72' cy='70' r='3.5' fill='%233A2B22'/%3E%3C/svg%3E" />
 <style>
   :root {
@@ -176,6 +176,15 @@
   .link-card.kakao .card-sub { color: var(--muted); }
   .link-card.kakao .chevron { color: var(--sage-deep); }
 
+  /* YouTube channel */
+  .link-card.youtube .icon-chip {
+    background: #FFF1EF;
+    border: 1px solid #FFD6D2;
+    color: #FF0000;
+  }
+  .link-card.youtube .card-sub { color: var(--muted); }
+  .link-card.youtube .chevron { color: var(--sage-deep); }
+
   /* Coming soon (disabled) */
   .link-card.soon {
     background: var(--soon-bg);
@@ -320,7 +329,24 @@
       </span>
     </a>
 
-    <!-- 3. Naver booking (coming soon, disabled) -->
+    <!-- 3. YouTube channel -->
+    <a class="link-card youtube" href="https://www.youtube.com/@%EB%B2%A8%EB%9E%98%EB%B9%97%EC%83%81%EC%A0%90_99" target="_blank" rel="noopener noreferrer" aria-label="유튜브 벨래빗상점 — 구독 시 1,000원 할인 · 만들기 영상 (새 창으로 열림)">
+      <span class="icon-chip" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <rect x="2.2" y="5" width="19.6" height="14" rx="4.2" fill="#FF0000"/>
+          <path d="M10 9.1l5.4 2.9-5.4 2.9z" fill="#FFFFFF"/>
+        </svg>
+      </span>
+      <span class="card-body">
+        <span class="card-title">유튜브 벨래빗상점</span>
+        <span class="card-sub">구독 시 1,000원 할인 · 만들기 영상</span>
+      </span>
+      <span class="chevron" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </span>
+    </a>
+
+    <!-- 4. Naver booking (coming soon, disabled) -->
     <a class="link-card soon" role="link" aria-disabled="true" tabindex="-1" aria-label="네이버 예약 (오픈 준비 중) — 만들기 체험 예약, 곧 열려요">
       <span class="icon-chip" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -341,7 +367,7 @@
       </span>
     </a>
 
-    <!-- 4. Smart Store (coming soon, disabled) -->
+    <!-- 5. Smart Store (coming soon, disabled) -->
     <a class="link-card soon" role="link" aria-disabled="true" tabindex="-1" aria-label="스마트스토어 (오픈 준비 중) — 온라인 구매, 곧 열려요">
       <span class="icon-chip" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
