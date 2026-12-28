@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="theme-color" content="#FCF8EE" />
 <title>벨래빗상점 | 링크 모음</title>
-<meta name="description" content="주안역지하도상가 162호 벨래빗상점 — 셀프 계산대, 카카오채널 문의, 유튜브, 카카오맵 위치·찾아오는 길, 만들기 체험 예약, 스마트스토어" />
+<meta name="description" content="주안역지하도상가 162호 벨래빗상점 — 셀프 계산대, 카카오채널 문의, 유튜브, 찾아오는 길(카카오맵·네이버지도·티맵), 만들기 체험 예약, 스마트스토어" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='58' fill='%23FCF8EE' stroke='%237B9E78' stroke-width='4'/%3E%3Cellipse cx='44' cy='36' rx='9' ry='20' transform='rotate(-10 44 36)' fill='%23FFFDF8' stroke='%234A392E' stroke-width='4'/%3E%3Cellipse cx='76' cy='36' rx='9' ry='20' transform='rotate(10 76 36)' fill='%23FFFDF8' stroke='%234A392E' stroke-width='4'/%3E%3Cellipse cx='60' cy='72' rx='30' ry='26' fill='%23FFFDF8' stroke='%234A392E' stroke-width='4'/%3E%3Ccircle cx='48' cy='70' r='3.5' fill='%233A2B22'/%3E%3Ccircle cx='72' cy='70' r='3.5' fill='%233A2B22'/%3E%3C/svg%3E" />
 <style>
   :root {
@@ -185,14 +185,109 @@
   .link-card.youtube .card-sub { color: var(--muted); }
   .link-card.youtube .chevron { color: var(--sage-deep); }
 
-  /* Kakao Map directions */
-  .link-card.map .icon-chip {
-    background: #E9F4EE;
-    border: 1px solid #C9E3D2;
-    color: #2E8B62;
+  /* ── 찾아오는 길 (카카오맵 · 네이버지도 · 티맵) ── */
+  .directions {
+    padding: 14px 14px 12px;
+    border-radius: 22px;
+    background: #F3F7F0;
+    border: 1.5px solid #D9E6D4;
+    box-shadow: 0 4px 14px rgba(78, 110, 75, .07);
   }
-  .link-card.map .card-sub { color: var(--muted); }
-  .link-card.map .chevron { color: var(--sage-deep); }
+  .directions-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 0 2px 10px;
+  }
+  .directions-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: -.3px;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+  .directions-title svg { width: 15px; height: 15px; flex: none; color: var(--sage-deep); }
+  .directions-sub {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: -.1px;
+    line-height: 1.25;
+    color: var(--muted);
+  }
+  .map-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .map-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 11px 4px 10px;
+    border-radius: 16px;
+    background: var(--card);
+    border: 1.5px solid var(--line);
+    box-shadow: 0 3px 10px rgba(46, 34, 26, .05);
+    text-decoration: none;
+    color: var(--ink);
+    transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease;
+  }
+  .map-btn:active { transform: scale(.96); }
+  @media (hover: hover) {
+    .map-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 16px rgba(46, 34, 26, .09);
+      border-color: var(--sage);
+    }
+  }
+  .map-chip {
+    width: 40px;
+    height: 40px;
+    border-radius: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .map-chip svg { width: 22px; height: 22px; display: block; }
+  .map-name {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: -.25px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .map-btn.kakaomap .map-chip {
+    background: #F5F3D9;
+    border: 1px solid #E2DDAF;
+    color: #6C8F42;
+  }
+  .map-btn.navermap .map-chip {
+    background: #EAF7EC;
+    border: 1px solid #C4E7CC;
+    color: #12A15A;
+  }
+  .map-btn.tmap .map-chip {
+    background: #EEF3FF;
+    border: 1px solid #CCD9F7;
+    color: #3563D8;
+  }
+  .directions-note {
+    margin: 9px 0 0;
+    text-align: center;
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: -.1px;
+    color: var(--muted-soft);
+  }
 
   /* Coming soon (disabled) */
   .link-card.soon {
@@ -355,24 +450,7 @@
       </span>
     </a>
 
-    <!-- 4. Kakao Map directions -->
-    <a class="link-card map" href="https://place.map.kakao.com/917101333" target="_blank" rel="noopener noreferrer" aria-label="카카오맵 찾아오는 길 — 주안역지하도상가 162호 위치 보기 (새 창으로 열림)">
-      <span class="icon-chip" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none">
-          <path d="M12 2.5a6.8 6.8 0 0 0-6.8 6.8c0 5 6.8 12.2 6.8 12.2s6.8-7.2 6.8-12.2A6.8 6.8 0 0 0 12 2.5z" fill="currentColor"/>
-          <circle cx="12" cy="9.3" r="2.6" fill="#FFFFFF"/>
-        </svg>
-      </span>
-      <span class="card-body">
-        <span class="card-title">카카오맵 찾아오는 길</span>
-        <span class="card-sub">주안역지하도상가 162호 · 위치 보기</span>
-      </span>
-      <span class="chevron" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-      </span>
-    </a>
-
-    <!-- 5. Naver booking (coming soon, disabled) -->
+    <!-- 4. Naver booking (coming soon, disabled) -->
     <a class="link-card soon" role="link" aria-disabled="true" tabindex="-1" aria-label="네이버 예약 (오픈 준비 중) — 만들기 체험 예약, 곧 열려요">
       <span class="icon-chip" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -393,7 +471,7 @@
       </span>
     </a>
 
-    <!-- 6. Smart Store (coming soon, disabled) -->
+    <!-- 5. Smart Store (coming soon, disabled) -->
     <a class="link-card soon" role="link" aria-disabled="true" tabindex="-1" aria-label="스마트스토어 (오픈 준비 중) — 온라인 구매, 곧 열려요">
       <span class="icon-chip" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -412,6 +490,47 @@
         </svg>
       </span>
     </a>
+
+    <!-- 6. 찾아오는 길 (카카오맵 · 네이버지도 · 티맵) -->
+    <section class="directions" aria-labelledby="directions-title">
+      <div class="directions-head">
+        <h2 class="directions-title" id="directions-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.3-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.7 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.4"/></svg>
+          찾아오는 길
+        </h2>
+        <span class="directions-sub">주안역지하도상가 162호</span>
+      </div>
+      <div class="map-grid">
+        <a class="map-btn kakaomap" href="https://place.map.kakao.com/917101333" target="_blank" rel="noopener noreferrer" aria-label="카카오맵에서 위치 보기 (새 창으로 열림)">
+          <span class="map-chip" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.5a6.8 6.8 0 0 0-6.8 6.8c0 5 6.8 12.2 6.8 12.2s6.8-7.2 6.8-12.2A6.8 6.8 0 0 0 12 2.5z" fill="currentColor"/>
+              <circle cx="12" cy="9.3" r="2.6" fill="#FFFFFF"/>
+            </svg>
+          </span>
+          <span class="map-name">카카오맵</span>
+        </a>
+        <a class="map-btn navermap" href="https://map.naver.com/p/search/%EC%A3%BC%EC%95%88%EC%97%AD%EC%A7%80%ED%95%98%EB%8F%84%EC%83%81%EA%B0%80%20162%ED%98%B8" target="_blank" rel="noopener noreferrer" aria-label="네이버지도에서 위치 보기 (새 창으로 열림)">
+          <span class="map-chip" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.5a6.8 6.8 0 0 0-6.8 6.8c0 5 6.8 12.2 6.8 12.2s6.8-7.2 6.8-12.2A6.8 6.8 0 0 0 12 2.5z" fill="currentColor"/>
+              <circle cx="12" cy="9.3" r="3.2" fill="#FFFFFF"/>
+              <path d="M10.6 11V7.7l2.8 3.3V7.7" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="map-name">네이버지도</span>
+        </a>
+        <a class="map-btn tmap" href="tmap://route?goalname=%EB%B2%A8%EB%9E%98%EB%B9%97%EC%83%81%EC%A0%90&goalx=126.6792214&goaly=37.4638502" aria-label="티맵으로 길 안내 — 앱 설치 시 바로 열림">
+          <span class="map-chip" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.6 4.6 20.3 12 17.4 19.4 20.3Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="map-name">티맵</span>
+        </a>
+      </div>
+      <p class="directions-note">티맵은 앱 설치 시 바로 열려요</p>
+    </section>
 
   </main>
 
