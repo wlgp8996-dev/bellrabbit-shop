@@ -675,8 +675,8 @@ const DEFAULT_PRODUCTS = [
   { id:"p24", name:"비즈 볼펜 꾸미기 (중급)", cat:"만들기체험", price:5600, stock:56, emoji:"💎" },
   { id:"p25", name:"비즈 볼펜 꾸미기 (고급)", cat:"만들기체험", price:7800, stock:42, emoji:"🌼" },
   { id:"p26", name:"PVC 봉투 키링 (소)", cat:"만들기체험", price:1500, stock:99, emoji:"🫧", ownerOnly:true },
-  { id:"p27", name:"우정 꽃키링 (2개 할인)", cat:"할인상품", price:5000, stock:10, emoji:"🌼" },
-  { id:"p28", name:"우정 꽃키링 (5개 할인)", cat:"할인상품", price:10000, stock:10, emoji:"🌼" },
+  { id:"p27", name:"우정 꽃키링 (2개 할인)", cat:"할인상품", price:5500, stock:10, emoji:"🌼" },
+  { id:"p28", name:"우정 꽃키링 (4개 할인)", cat:"할인상품", price:10000, stock:10, emoji:"🌼" },
   { id:"p29", name:"포장 대지 혼합 (3장 할인)", cat:"할인상품", price:1000, stock:20, emoji:"💌" },
   { id:"p30", name:"포장 대지 혼합 (10장 할인)", cat:"할인상품", price:3000, stock:10, emoji:"💌" },
   { id:"p31", name:"봉투", cat:"스티커·포장", price:100, stock:100, emoji:"🛍️" },
@@ -939,8 +939,8 @@ function calcBundleDiscounts(items) {
   let bundleDisc = 0; const details = [];
   const kq = items.filter(it => it.id === "p11").reduce((s, it) => s + it.qty, 0);
   if (kq >= 2) {
-    const s5 = Math.floor(kq / 5), s2 = Math.floor((kq % 5) / 2);
-    const d = s5 * 5000 + s2 * 1000;
+    const s4 = Math.floor(kq / 4), s2 = Math.floor((kq % 4) / 2);
+    const d = s4 * 2000 + s2 * 500;
     if (d > 0) { bundleDisc += d; details.push(`꽃키링 묶음 −${fmt(d)}`); }
   }
   const pq = items.filter(it => it.id === "p16" || it.id === "p17").reduce((s, it) => s + it.qty, 0);
@@ -1530,7 +1530,7 @@ function calcOrderSummary(items, fulfillment, ytDisc) {
   let bundleDisc = 0;
   const qtyBy = {};
   items.forEach(it => qtyBy[it.id] = (qtyBy[it.id] || 0) + Number(it.qty));
-  if (qtyBy["p11"]) { const q = qtyBy["p11"]; bundleDisc += Math.floor(q/5)*5000 + Math.floor((q%5)/2)*1000; }
+  if (qtyBy["p11"]) { const q = qtyBy["p11"]; bundleDisc += Math.floor(q/4)*2000 + Math.floor((q%4)/2)*500; }
   const fee = fulfillment === "택배" ? (Number((typeof SETTINGS !== "undefined" && SETTINGS.delivery_fee) || 4000)) : 0;
   const finalTotal = Math.max(0, rawTotal - bundleDisc - Number(ytDisc || 0)) + fee;
   return { rawTotal, bundleDisc, ytDisc: Number(ytDisc || 0), deliveryFee: fee, finalTotal };
