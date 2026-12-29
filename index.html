@@ -183,18 +183,21 @@
     padding: 7px 10px; margin-top: 6px; font-size: 12px; color: #166534; font-weight: 600;
   }
   .receipt-paper {
-    background: #fff; border: 1.5px dashed var(--sage); border-radius: 14px; padding: 14px;
-    font-size: 13px; line-height: 1.5; margin: 10px 0;
+    background: #ffffff; border: 2px solid #000000; border-radius: 10px; padding: 14px;
+    font-size: 13px; line-height: 1.5; margin: 10px 0; color: #000000; font-weight: 700;
   }
-  .rc-center { text-align: center; }
-  .rc-brand { font-size: 17px; font-weight: 900; }
-  .rc-hr { border: none; border-top: 1px dashed var(--line); margin: 8px 0; }
-  .rc-line { display: flex; justify-content: space-between; gap: 8px; }
-  .rc-total { font-size: 16px; font-weight: 900; margin-top: 4px; }
-  .rc-promo {
-    margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--pink);
-    font-size: 12px; text-align: center; color: var(--brown);
+  .receipt-paper .rc-center { text-align: center; }
+  .receipt-paper .rc-brand { font-size: 20px; font-weight: 900; letter-spacing: -.2px; }
+  .receipt-paper .rc-hr { border: none; border-top: 1.5px dashed #000000; margin: 8px 0; }
+  .receipt-paper .rc-line { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+  .receipt-paper .rc-total { font-size: 16px; font-weight: 900; margin-top: 4px; }
+  .receipt-paper .rc-promo {
+    margin-top: 10px; padding-top: 8px; border-top: 1.5px dashed #000000;
+    font-size: 12px; text-align: center; color: #000000; font-weight: 700;
   }
+  .receipt-paper .sum-line { color: #000000; font-weight: 700; }
+  .receipt-paper .sum-line.disc { color: #000000; font-weight: 700; }
+  .receipt-paper .sum-line.total { color: #000000; border-top: 1.5px dashed #000000; }
   .toast {
     position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%);
     background: rgba(77,59,50,.95); color: #fff; padding: 10px 16px; border-radius: 999px;
@@ -1252,141 +1255,230 @@ function wrapCanvasText(ctx, text, maxW) {
 }
 
 function buildReceiptImage(info) {
-  const scale = 2;
+  // High-contrast pure black & white receipt, tuned for 57mm thermal printers.
+  const scale = 3;
   const W = 380;
-  const pad = 26;
+  const pad = 24;
   const inner = W - pad * 2;
+  const BLACK = "#000000";
+  const WHITE = "#ffffff";
+  const fontName = "'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif";
+  const F = (size, weight) => (weight || "bold") + " " + size + "px " + fontName;
+
   const tmp = document.createElement("canvas");
   const tctx = tmp.getContext("2d");
+  const measure = (text, font) => {
+    tctx.font = font;
+    return tctx.measureText(String(text == null ? "" : text)).width;
+  };
+  const fitOneLine = (text, maxW, font) => {
+    tctx.font = font;
+    const t = String(text == null ? "" : text);
+    if (tctx.measureText(t).width <= maxW) return t;
+    let out = "";
+    for (const ch of Array.from(t)) {
+      if (tctx.measureText(out + ch + "…").width > maxW) break;
+      out += ch;
+    }
+    return (out || t.charAt(0)) + "…";
+  };
+  const wrapToWidth = (text, maxW, font, maxLines) => {
+    tctx.font = font;
+    const s = String(text == null ? "" : text);
+    if (tctx.measureText(s).width <= maxW) return [s];
+    const lines = [];
+    let cur = "";
+    for (const ch of Array.from(s)) {
+      if (cur && tctx.measureText(cur + ch).width > maxW) {
+        lines.push(cur);
+        cur = ch === " " ? "" : ch;
+      } else cur += ch;
+    }
+    if (cur) lines.push(cur);
+    if (lines.length > maxLines) {
+      const rest = lines.slice(maxLines - 1).join("");
+      lines.length = maxLines - 1;
+      lines.push(fitOneLine(rest, maxW, font));
+    }
+    return lines;
+  };
 
-  const fontName = "'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif";
-  tctx.font = "13px " + fontName;
+  const F_TITLE = F(24), F_SUB1 = F(13), F_SUB2 = F(12.5), F_ROW = F(13.5);
+  const F_TOTAL = F(16), F_BANK = F(13.5), F_HOLDER = F(12.5);
+  const F_PROMO1 = F(12.5), F_PROMO2 = F(11.5);
 
-  const itemLines = info.items.map(it => ({
-    left: `${it.name} ×${it.qty}`,
-    right: fmt(it.sub)
-  }));
+  const metaRows = [
+    ["주문번호", String(info.orderNo || "-")],
+    ["수령방식", String(info.fulfillment || "-")],
+    ["일시", String(info.nowText || "-")],
+    ["입금자명", String(info.depositor || "-")]
+  ];
+  if (info.cashType && info.cashType !== "미신청") {
+    metaRows.push(["현금영수증", String(info.cashType) + " (확인 후 발급)"]);
+  }
 
-  let H = 225; // header + meta
-  H += itemLines.length * 26 + 24; // items
-  H += 56; // subtotal + bundle + yt + delivery
-  if (info.bundleDisc > 0) H += 22;
-  if (info.ytDisc > 0) H += 22;
-  if (info.deliveryFee > 0) H += 22;
-  H += 72; // bank info
-  H += 98; // promo footer
-  if (info.cashType && info.cashType !== "미신청") H += 22;
+  const itemRows = (info.items || []).map(it => {
+    const right = fmt(it.sub);
+    const rightW = measure(right, F_ROW);
+    const leftMax = Math.max(60, inner - rightW - 14);
+    const full = String(it.name || "") + " ×" + String(it.qty == null ? 1 : it.qty);
+    return { lines: wrapToWidth(full, leftMax, F_ROW, 3), right };
+  });
 
+  const totalRows = [["상품 합계", fmt(info.rawTotal)]];
+  if (Number(info.bundleDisc) > 0) totalRows.push(["묶음 할인", "-" + fmt(info.bundleDisc)]);
+  if (Number(info.ytDisc) > 0) totalRows.push(["유튜브 구독 할인", "-" + fmt(info.ytDisc)]);
+  if (Number(info.deliveryFee) > 0) totalRows.push(["택배 배송비", "+" + fmt(info.deliveryFee)]);
+
+  const bankNumber = fitOneLine(info.bankNumber || "카카오뱅크 3333-34-8161905", inner - 20, F_BANK);
+  const bankHolder = fitOneLine(info.bankHolder || "예금주: 벨래빗상점 홍지혜", inner - 20, F_HOLDER);
+
+  const promoLines = [
+    { text: "벨래빗상점에 찾아주셔서 진심으로 감사합니다!", font: F_PROMO1, step: 19 },
+    { text: "유튜브 구독시 1,000원 할인! (3,000원 이상 · 1아이디 1회)", font: F_PROMO2, step: 16 },
+    { text: "인스타 팔로우 리뷰, 네이버 영수증 리뷰시 종이방향제 서비스!", font: F_PROMO2, step: 16 },
+    { text: "(모든 이벤트는 소진시 종료됩니다.)", font: F_PROMO2, step: 16 }
+  ].map(p => ({ ...p, lines: wrapToWidth(p.text, inner, p.font, 2) }));
+
+  const paint = (ctx, H) => {
+    const rr = (x, yy, w, h, r) => {
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") { ctx.roundRect(x, yy, w, h, r); return; }
+      ctx.moveTo(x + r, yy);
+      ctx.lineTo(x + w - r, yy);
+      ctx.quadraticCurveTo(x + w, yy, x + w, yy + r);
+      ctx.lineTo(x + w, yy + h - r);
+      ctx.quadraticCurveTo(x + w, yy + h, x + w - r, yy + h);
+      ctx.lineTo(x + r, yy + h);
+      ctx.quadraticCurveTo(x, yy + h, x, yy + h - r);
+      ctx.lineTo(x, yy + r);
+      ctx.quadraticCurveTo(x, yy, x + r, yy);
+      ctx.closePath();
+    };
+    const dashLine = (yy) => {
+      ctx.save();
+      ctx.strokeStyle = BLACK;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pad, yy);
+      ctx.lineTo(W - pad, yy);
+      ctx.stroke();
+      ctx.restore();
+    };
+    const drawCentered = (text, font, yy) => {
+      ctx.font = font;
+      ctx.fillStyle = BLACK;
+      ctx.textAlign = "center";
+      ctx.fillText(text, W / 2, yy);
+    };
+    const drawRow = (left, right, yy) => {
+      ctx.font = F_ROW;
+      ctx.fillStyle = BLACK;
+      ctx.textAlign = "left";
+      const lw = ctx.measureText(left).width;
+      ctx.fillText(left, pad, yy);
+      ctx.textAlign = "right";
+      const rmax = Math.max(40, inner - lw - 12);
+      ctx.fillText(fitOneLine(right, rmax, F_ROW), W - pad, yy);
+    };
+
+    if (H) {
+      ctx.fillStyle = WHITE;
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.textBaseline = "alphabetic";
+
+    // ---- Header ----
+    let y = 48;
+    drawCentered("벨래빗상점", F_TITLE, y);
+    y += 25;
+    drawCentered("주안역지하도상가 162호", F_SUB1, y);
+    y += 18;
+    drawCentered("사업자번호: 379-**-***64", F_SUB2, y);
+    y += 14;
+    dashLine(y);
+    y += 19;
+
+    // ---- Order meta ----
+    for (const [k, v] of metaRows) { drawRow(k, v, y); y += 21; }
+    y = y - 21 + 11;
+    dashLine(y);
+    y += 20;
+
+    // ---- Items ----
+    if (itemRows.length) {
+      for (const row of itemRows) {
+        ctx.font = F_ROW;
+        ctx.fillStyle = BLACK;
+        ctx.textAlign = "left";
+        row.lines.forEach((ln, i) => ctx.fillText(ln, pad, y + i * 19));
+        ctx.textAlign = "right";
+        ctx.fillText(row.right, W - pad, y);
+        y += (row.lines.length - 1) * 19 + 25;
+      }
+      y = y - 25 + 11;
+      dashLine(y);
+      y += 20;
+    }
+
+    // ---- Totals ----
+    for (const [k, v] of totalRows) { drawRow(k, v, y); y += 21; }
+    const lastTotalBase = y - 21;
+
+    // ---- Final total highlight bar (solid black, white bold text) ----
+    const barTop = lastTotalBase + 12;
+    const barH = 36;
+    rr(pad - 2, barTop, inner + 4, barH, 9);
+    ctx.fillStyle = BLACK;
+    ctx.fill();
+    ctx.fillStyle = WHITE;
+    ctx.font = F_TOTAL;
+    ctx.textAlign = "left";
+    ctx.fillText("최종 결제금액", pad + 12, barTop + 23.5);
+    ctx.textAlign = "right";
+    ctx.fillText(fmt(info.finalTotal), W - pad - 12, barTop + 23.5);
+
+    // ---- Bank info box (white, thick black border) ----
+    const boxTop = barTop + barH + 14;
+    const boxH = 54;
+    rr(pad - 2, boxTop, inner + 4, boxH, 10);
+    ctx.fillStyle = WHITE;
+    ctx.fill();
+    ctx.strokeStyle = BLACK;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    drawCentered(bankNumber, F_BANK, boxTop + 23);
+    drawCentered(bankHolder, F_HOLDER, boxTop + 42);
+
+    // ---- Footer promo ----
+    y = boxTop + boxH + 21;
+    let lastBase = y;
+    for (const p of promoLines) {
+      p.lines.forEach((ln, i) => {
+        lastBase = y + i * 15;
+        drawCentered(ln, p.font, lastBase);
+      });
+      y = lastBase + p.step;
+    }
+
+    if (H) {
+      rr(6, 6, W - 12, H - 12, 16);
+      ctx.strokeStyle = BLACK;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    return lastBase;
+  };
+
+  const H = Math.ceil(paint(tctx, 0)) + 28;
   const c = document.createElement("canvas");
   c.width = W * scale;
   c.height = H * scale;
   const ctx = c.getContext("2d");
   ctx.scale(scale, scale);
-
-  // Outer sage background
-  ctx.fillStyle = "#eef4ed";
-  ctx.fillRect(0, 0, W, H);
-
-  // Cream receipt paper card
-  const rx = 14, ry = 14, rw = W - 28, rh = H - 28;
-  ctx.fillStyle = "#fffdf8";
-  ctx.beginPath();
-  ctx.roundRect(rx, ry, rw, rh, 18);
-  ctx.fill();
-  ctx.strokeStyle = "#8aa78f";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  let y = 46;
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#4d3b32";
-  ctx.font = "bold 20px " + fontName;
-  ctx.fillText("벨래빗상점", W / 2, y);
-  y += 20;
-  ctx.font = "12px " + fontName;
-  ctx.fillStyle = "#6d7d70";
-  ctx.fillText("주안역지하도상가 162호", W / 2, y);
-  y += 16;
-  ctx.fillText("사업자번호: 379-**-***64", W / 2, y);
-
-  const dashLine = (yy) => {
-    ctx.save();
-    ctx.strokeStyle = "#c9d4ca";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(pad, yy);
-    ctx.lineTo(W - pad, yy);
-    ctx.stroke();
-    ctx.restore();
-  };
-
-  const row = (left, right, bold, color) => {
-    ctx.font = (bold ? "bold 14px " : "12.5px ") + fontName;
-    ctx.fillStyle = color || "#4d3b32";
-    ctx.textAlign = "left";
-    ctx.fillText(left, pad, y);
-    ctx.textAlign = "right";
-    ctx.fillText(right, W - pad, y);
-    y += bold ? 24 : 20;
-  };
-
-  y += 14; dashLine(y); y += 20;
-  row("주문번호", info.orderNo, false);
-  row("수령방식", info.fulfillment, false);
-  row("일시", info.nowText, false);
-  row("입금자명", info.depositor, false);
-  if (info.cashType && info.cashType !== "미신청") {
-    row("현금영수증", info.cashType + " (확인 후 발급)", false, "#5f7a64");
-  }
-
-  y += 4; dashLine(y); y += 22;
-  for (const it of itemLines) {
-    ctx.font = "12.5px " + fontName;
-    ctx.fillStyle = "#4d3b32";
-    ctx.textAlign = "left";
-    const nm = it.left.length > 18 ? it.left.slice(0, 17) + "…" : it.left;
-    ctx.fillText(nm, pad, y);
-    ctx.textAlign = "right";
-    ctx.fillText(it.right, W - pad, y);
-    y += 24;
-  }
-
-  y += 4; dashLine(y); y += 22;
-  row("상품 합계", fmt(info.rawTotal), false);
-  if (info.bundleDisc > 0) row("묶음 할인", "-" + fmt(info.bundleDisc), false, "#c84b61");
-  if (info.ytDisc > 0) row("유튜브 구독 할인", "-" + fmt(info.ytDisc), false, "#c84b61");
-  if (info.deliveryFee > 0) row("택배 배송비", "+" + fmt(info.deliveryFee), false, "#5f7a64");
-  y += 4;
-  row("최종 결제금액", fmt(info.finalTotal), true, "#2f4434");
-
-  y += 6;
-  ctx.fillStyle = "#f4f8f3";
-  ctx.beginPath();
-  ctx.roundRect(pad - 6, y, inner + 12, 48, 10);
-  ctx.fill();
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#4d3b32";
-  ctx.font = "bold 12.5px " + fontName;
-  ctx.fillText(info.bankNumber || "카카오뱅크 3333-34-8161905", W / 2, y + 20);
-  ctx.font = "11.5px " + fontName;
-  ctx.fillStyle = "#6d7d70";
-  ctx.fillText(info.bankHolder || "예금주: 벨래빗상점 홍지혜", W / 2, y + 37);
-  y += 66;
-
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#d97a90";
-  ctx.font = "bold 12px " + fontName;
-  ctx.fillText("벨래빗상점에 찾아주셔서 진심으로 감사합니다!", W / 2, y);
-  y += 18;
-  ctx.fillStyle = "#6d7d70";
-  ctx.font = "11px " + fontName;
-  ctx.fillText("유튜브 구독시 1,000원 할인! (3,000원 이상 · 1아이디 1회)", W / 2, y);
-  y += 16;
-  ctx.fillText("인스타 팔로우 리뷰, 네이버 영수증 리뷰시 종이방향제 서비스!", W / 2, y);
-  y += 16;
-  ctx.fillText("(모든 이벤트는 소진시 종료됩니다.)", W / 2, y);
-
+  ctx.lineJoin = "round";
+  paint(ctx, H);
   return c.toDataURL("image/png");
 }
 
